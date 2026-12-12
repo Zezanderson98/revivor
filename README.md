@@ -1,6 +1,28 @@
-# Revivor
+# Revivor🛡️⚡
 
 Revivor is an open-source Apache-2.0 project for preserving active user sessions and auditing AI agents and software drift. It is designed for startups, nonprofits, clinics, tenants' unions, and other organizations that need practical security visibility without an expensive security consultant.
+
+## Why Revivor?
+
+Small organizations often have to choose between heavyweight runtime security
+that adds operational overhead and lightweight setups that provide limited
+visibility. They may also lack an affordable way to verify whether third-party
+software, vendor updates, or AI agents have silently changed behavior.
+
+Revivor aims to address these gaps without requiring changes to an application's
+source code:
+
+- **Live thread healing (`ebpf-sensor/` and `rust-agent/`):** Linux eBPF sensors
+  report suspicious kernel activity to a memory-safe Rust agent, which can
+  isolate operations while preserving the parent process and active sessions.
+- **Closed-loop edge protection (`envoy-wasm/`):** Envoy and WebAssembly filters
+  apply live blocking or rerouting rules from the Rust agent without restarting
+  the proxy.
+- **Silent-change and drift monitoring (`ml-pipeline/`):** Local ONNX Runtime
+  models can baseline syscall and API behavior to help identify anomalies,
+  unexpected outbound connections, or changes in behavior.
+- **Local audit test kit (`test-kit/`):** A one-command test suite checks an
+  application's behavior and produces human-readable audit reports.
 
 ## Architecture
 
@@ -111,3 +133,47 @@ kernel support and sufficient privileges. The build fails if `vmlinux.h` is
 missing rather than silently producing a daemon with an inactive sensor.
 The sensor does not send process-wide `SIGKILL`; configured denials return
 `-EPERM` from the relevant LSM hook.
+
+## Phase 3: Envoy Proxy-Wasm Edge Filter
+
+The Phase 3 Envoy configuration listens on `127.0.0.1:10000` and forwards to
+the primary local service at `127.0.0.1:3000`. The Rust `proxy-wasm` filter
+polls the agent's loopback-only `/api/envoy/rules` endpoint once per second,
+sharing validated rule snapshots across requests. Rules can block matching path
+prefixes with HTTP 403 or reroute matching requests to one of the statically
+configured primary/quarantine clusters. A small Envoy Lua filter clears the
+route cache only when the Wasm filter marks a trusted reroute, so Envoy
+re-evaluates the changed authority against those static routes. The Wasm filter
+removes any client-supplied marker before evaluating policy. The default empty
+ruleset passes traffic through unchanged.
+
+Build the Wasm module and validate/run Envoy from the repository root. This
+requires an Envoy build with the V8 Wasm runtime enabled:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo build --manifest-path envoy-wasm/Cargo.toml \
+  --target wasm32-unknown-unknown --release
+envoy --mode validate -c envoy-wasm/envoy.yaml
+envoy -c envoy-wasm/envoy.yaml
+```
+
+The configured upstream clusters are primary `127.0.0.1:3000`, quarantine
+`127.0.0.1:3001`, and the Rust agent `127.0.0.1:8181`. Start the relevant
+upstream services before sending traffic to Envoy at `http://127.0.0.1:10000`.
+The Envoy listener, admin interface, and rule-update API are bound to loopback;
+do not expose the unauthenticated rule-update endpoint to untrusted networks.
+
+Read and update the live rules with the local Rust agent:
+
+```bash
+curl http://127.0.0.1:8181/api/envoy/rules
+curl -X PUT http://127.0.0.1:8181/api/envoy/rules \
+  -H 'content-type: application/json' \
+  -d '{"rules":[{"id":"block-admin","path_prefix":"/admin","action":"block"},{"id":"quarantine-ai","path_prefix":"/ai","action":"reroute","target":"quarantine"}]}'
+```
+
+The filter keeps its last valid snapshot if a poll fails. Until the first valid
+snapshot arrives, traffic continues without policy changes. Envoy's Wasm filter
+is an evolving extension; review Envoy's security and compatibility guidance
+before deploying beyond a trusted local environment.
