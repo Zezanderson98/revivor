@@ -33,7 +33,20 @@ The Phase 1 test kit is dependency-light and runs entirely on the local machine.
 
 - Python 3.10+
 - Ubuntu, WSL2, or another Linux environment
-- A target service running locally
+- For Phase 1 only: a local HTTP target
+- For the integrated stack: the Rust agent and Envoy/Wasm prerequisites from Phases 2 and 3
+
+### Run the integrated local stack
+
+After building the eBPF sensor, Rust agent, and Proxy-Wasm module using the Phase 2 and Phase 3 instructions below, start all local services from the repository root:
+
+```bash
+./run_demo.sh
+```
+
+The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy. It checks ports before startup, validates the Envoy configuration, waits for service readiness, and stops the processes it started when interrupted. Open `http://127.0.0.1:8000/dashboard`.
+
+The default audit target is the Revivor-protected Envoy listener at `http://127.0.0.1:10000`. Use **Unprotected baseline (:8000)** to compare direct traffic with the same FastAPI service without Envoy. The live stack banner polls the Rust agent, ONNX model, session-cache endpoint, active Envoy rules, and proxy listener; unavailable components are shown as unavailable rather than treated as protected.
 
 ### Start the dashboard
 
@@ -44,7 +57,7 @@ python3 -m venv .venv
 .venv/bin/uvicorn app:app --app-dir test-kit --host 127.0.0.1 --port 8000 --reload
 ```
 
-Open:
+For standalone Phase 1 use, open:
 
 ```text
 http://127.0.0.1:8000/dashboard
@@ -62,7 +75,7 @@ explorer.exe http://127.0.0.1:8000/dashboard
 python3 -m http.server 3000 --directory test-kit
 ```
 
-Then enter `http://127.0.0.1:3000` in the dashboard.
+Then select the direct target in the dashboard, or enter `http://127.0.0.1:3000` manually.
 
 The dashboard also includes a browser-based Firmware & Vendor Update Integrity Checker. It hashes selected files locally with Web Crypto, compares them with an optional vendor SHA-256 checksum, and adds the latest result to downloaded audit reports without uploading the file.
 
@@ -124,7 +137,7 @@ LSM hook.
 ## Phase 3: Envoy Proxy-Wasm Edge Filter
 
 Envoy listens on `127.0.0.1:10000` and forwards to the primary local service at
-`127.0.0.1:3000`. The Rust `proxy-wasm` filter polls the agent's loopback-only
+`127.0.0.1:8000` (the Phase 1 FastAPI audit service). The Rust `proxy-wasm` filter polls the agent's loopback-only
 `/api/envoy/rules` endpoint once per second and shares validated rule snapshots
 across requests. Rules can block matching path prefixes with HTTP 403 or
 reroute requests to the configured primary or quarantine cluster. A Lua filter
@@ -157,9 +170,11 @@ envoy --mode validate -c envoy-wasm/envoy.yaml
 envoy -c envoy-wasm/envoy.yaml
 ```
 
-The configured clusters are primary `127.0.0.1:3000`, quarantine
-`127.0.0.1:3001`, and the Rust agent `127.0.0.1:8181`. Start the upstream
-services before sending traffic to Envoy. The listener and admin interface are
+The configured clusters are primary `127.0.0.1:8000`, quarantine
+`127.0.0.1:3001`, and the Rust agent `127.0.0.1:8181`. The loopback quarantine
+responder adds `x-revivor-quarantine: true` so audits can distinguish a real
+quarantine reroute from a normal upstream response. `run_demo.sh` starts the
+upstreams before Envoy. The listener and admin interface are
 loopback-only. Do not expose the unauthenticated rules API to untrusted
 networks.
 

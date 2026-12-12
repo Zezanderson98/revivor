@@ -32,6 +32,10 @@ async def index() -> HTMLResponse:
 async def dashboard() -> HTMLResponse:
     return HTMLResponse(content=DASHBOARD_PATH.read_text(encoding="utf-8"))
 
+@app.get("/api/stack")
+async def stack_status() -> dict:
+    return await engine.query_stack_status()
+
 
 @app.post("/api/audit")
 async def start_audit(request: AuditRequest) -> dict:

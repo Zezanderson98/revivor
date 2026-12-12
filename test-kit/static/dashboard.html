@@ -95,6 +95,18 @@
     .firmware-badge.alert { color: #7f1d1d; background: #fee2e2; }
     .firmware-badge.baseline { color: #713f12; background: #fef3c7; }
     .hash-output { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    .stack-banner { margin-bottom: 1.25rem; }
+    .stack-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    .stack-heading h2 { margin: 0; font-size: 1.05rem; }
+    .stack-overall { font-weight: 800; }
+    .stack-badges { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.9rem; }
+    .stack-badge { padding: 0.45rem 0.65rem; border-radius: 6px; font-size: 0.88rem; font-weight: 750; }
+    .stack-badge.active { color: #14532d; background: #dcfce7; }
+    .stack-badge.inactive { color: #7f1d1d; background: #fee2e2; }
+    .stack-badge.unavailable { color: #713f12; background: #fef3c7; }
+    .route-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+    .route-preset { background: #edf1f6; color: var(--ink); }
+    .route-preset.active { background: var(--brand); color: white; }
     [hidden] { display: none !important; }
     @media (max-width: 680px) {
       .shell { padding-top: 1.2rem; }
@@ -114,10 +126,24 @@
       </div>
     </header>
 
+    <section class="panel stack-banner" aria-labelledby="stack-heading">
+      <div class="stack-heading">
+        <h2 id="stack-heading">Revivor Live Stack Status</h2>
+        <button class="print" id="refreshStack" type="button">Refresh Status</button>
+      </div>
+      <p class="explanation stack-overall" id="stackOverall" aria-live="polite">Checking local protection services...</p>
+      <div class="stack-badges" id="stackBadges" aria-label="Protection component status"></div>
+      <p class="explanation" id="stackModelVersion"></p>
+    </section>
+
     <section class="panel" aria-labelledby="target-heading">
       <label id="target-heading" for="targetUrl">Local target URL</label>
+      <div class="route-presets" role="group" aria-label="Select audit route">
+        <button class="route-preset" type="button" data-target="http://127.0.0.1:8000">Unprotected baseline (:8000)</button>
+        <button class="route-preset active" type="button" data-target="http://127.0.0.1:10000">Revivor protected via Envoy (:10000)</button>
+      </div>
       <div class="target-row">
-        <input id="targetUrl" type="url" value="http://127.0.0.1:3000" aria-describedby="targetHelp">
+        <input id="targetUrl" type="url" value="http://127.0.0.1:10000" aria-describedby="targetHelp">
         <button class="run" id="runAudit" type="button">Run Afternoon Security &amp; Drift Audit</button>
       </div>
       <p id="targetHelp" class="scope">Use a loopback or private-network URL. The dashboard does not send your audit to Revivor or any third party.</p>
@@ -155,6 +181,7 @@
         <div class="explanation" id="driftHelp"></div>
       </article>
     </section>
+    <p class="scope" id="scopeSummary" hidden></p>
 
     <div class="actions" id="actions" hidden>
       <button class="download" id="downloadMd" type="button">Download Compliance Report (.md)</button>
@@ -198,6 +225,9 @@
     const errorBox = document.getElementById("errorBox");
     const results = document.getElementById("results");
     const actions = document.getElementById("actions");
+    const stackOverall = document.getElementById("stackOverall");
+    const stackBadges = document.getElementById("stackBadges");
+    const stackModelVersion = document.getElementById("stackModelVersion");
     const firmwareFile = document.getElementById("firmwareFile");
     const firmwareDropZone = document.getElementById("firmwareDropZone");
     const checkFirmware = document.getElementById("checkFirmware");
@@ -205,6 +235,44 @@
     let selectedFirmware = null;
     let firmwareVerification = null;
     let currentRunId = null;
+
+    async function refreshStackStatus() {
+      try {
+        const response = await fetch("/api/stack");
+        if (!response.ok) throw new Error("Stack status unavailable");
+        renderStack(await response.json());
+      } catch {
+        renderStack(null);
+      }
+    }
+
+    function renderStack(stack) {
+      stackBadges.replaceChildren();
+      if (!stack) {
+        stackOverall.textContent = "Live stack status unavailable; the Phase 1 audit remains usable.";
+        stackModelVersion.textContent = "Could not query the local Rust agent.";
+        return;
+      }
+      const components = [
+        ["eBPF Kernel Sensor", stack.ebpf_loaded],
+        ["ONNX AI Watchdog", stack.onnx_loaded],
+        ["Rust moka Session Cache", stack.session_cache_available],
+        ["Envoy Proxy-Wasm Active Rules", stack.agent_available && stack.rules_available ? stack.envoy_reachable : null, `${stack.envoy_rule_count ?? 0} configured`]
+      ];
+      for (const [label, active, detail = ""] of components) {
+        const badge = document.createElement("span");
+        badge.className = `stack-badge ${active === true ? "active" : active === false ? "inactive" : "unavailable"}`;
+        const state = active === true ? "Active" : active === false ? "Inactive" : "Unavailable";
+        badge.textContent = `${label}: ${state}${detail ? ` (${detail})` : ""}`;
+        stackBadges.append(badge);
+      }
+      stackOverall.textContent = stack.full_stack_active
+        ? "All local protection services are responding."
+        : "One or more protection services are inactive or unavailable.";
+      const model = stack.model_version || "not loaded";
+      const ruleIds = (stack.envoy_rules || []).map(rule => rule.id).filter(Boolean);
+      stackModelVersion.textContent = `Model: ${model} | Envoy rules: ${ruleIds.length ? ruleIds.join(", ") : "none reported"} | Recent agent events: ${stack.observed_event_count ?? 0}`;
+    }
 
     function selectFirmware(file) {
       selectedFirmware = file || null;
@@ -411,18 +479,39 @@
       setCardTone(latency, metrics.response_latency_ms < 500 ? "good" : metrics.response_latency_ms < 1500 ? "warning" : "danger");
 
       const blocked = document.getElementById("blockedValue");
-      blocked.textContent = `${metrics.exploits_blocked} of 3`;
+      blocked.textContent = `${metrics.exploits_blocked}`;
       document.getElementById("blockedHelp").textContent =
-        metrics.exploits_blocked >= 3 ? "All basic suspicious probes received blocking or refusal behavior." :
-        "No production result should be inferred from this limited probe.";
-      setCardTone(blocked, metrics.exploits_blocked >= 3 ? "good" : "warning");
+        `Envoy 403: ${metrics.envoy_403_count}; quarantine reroutes: ${metrics.quarantine_reroute_count}; new eBPF LSM denials: ${metrics.ebpf_lsm_denials}.`;
+      setCardTone(blocked, metrics.exploits_blocked > 0 ? "good" : "warning");
 
       const drift = document.getElementById("driftValue");
       drift.textContent = metrics.drift_detected ? "Detected" : "Not detected";
       document.getElementById("driftHelp").textContent =
         metrics.drift_details?.length ? metrics.drift_details.join("; ") : "Repeated responses remained consistent.";
       setCardTone(drift, metrics.drift_detected ? "warning" : "good");
+      renderStack(metrics.stack_status);
+      const scopeSummary = document.getElementById("scopeSummary");
+      scopeSummary.hidden = false;
+      scopeSummary.textContent = metrics.full_stack_active
+        ? "Full-stack audit: live eBPF, Rust agent, ONNX, and Envoy status were queried. Protection counts are observed during this audit only."
+        : metrics.protected_target
+          ? "Partial-stack protected audit: traffic traversed Envoy, but one or more protection services were unavailable or inactive."
+          : "Direct baseline audit: traffic went straight to the selected target and did not pass through Envoy. Live stack status is shown for comparison only.";
     }
+
+    document.getElementById("refreshStack").addEventListener("click", refreshStackStatus);
+    document.querySelectorAll(".route-preset").forEach(button => {
+      button.addEventListener("click", () => {
+        targetUrl.value = button.dataset.target;
+        document.querySelectorAll(".route-preset").forEach(preset => preset.classList.toggle("active", preset === button));
+      });
+    });
+    targetUrl.addEventListener("input", () => {
+      document.querySelectorAll(".route-preset").forEach(button => {
+        button.classList.toggle("active", button.dataset.target === targetUrl.value.trim());
+      });
+    });
+    refreshStackStatus();
 
     runAudit.addEventListener("click", async () => {
       errorBox.classList.remove("visible");

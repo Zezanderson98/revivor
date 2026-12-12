@@ -31,6 +31,11 @@ static_resources:
                           route:
                             cluster: revivor_quarantine
                             auto_host_rewrite: true
+                          response_headers_to_add:
+                            - header:
+                                key: x-revivor-quarantine
+                                value: "true"
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
                     - name: primary
                       domains:
                         - revivor-primary.local
@@ -92,8 +97,8 @@ static_resources:
               - endpoint:
                   address:
                     socket_address:
-                      address: 127.0.0.1
-                      port_value: 3000
+                        address: 127.0.0.1
+                        port_value: 8000
     - name: revivor_quarantine
       type: STATIC
       connect_timeout: 2s
