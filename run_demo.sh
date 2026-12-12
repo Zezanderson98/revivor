@@ -19,6 +19,21 @@ if ! "$PYTHON" -c 'import fastapi, httpx, numpy, onnx, uvicorn' >/dev/null 2>&1;
   exit 1
 fi
 
+ensure_kernel_filesystems() {
+  if ! mountpoint -q /sys/kernel/tracing; then
+    sudo mount -t tracefs tracefs /sys/kernel/tracing
+  fi
+  if ! mountpoint -q /sys/kernel/security; then
+    sudo mount -t securityfs securityfs /sys/kernel/security
+  fi
+
+  if [[ ! -d /sys/kernel/tracing/events/syscalls ]]; then
+    printf 'Syscall tracepoints are unavailable under /sys/kernel/tracing/events/syscalls\n' >&2
+    return 1
+  fi
+}
+
+ensure_kernel_filesystems
 "$PYTHON" ml-pipeline/train_model.py
 
 target_pid=''

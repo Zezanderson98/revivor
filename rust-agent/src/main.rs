@@ -3,6 +3,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::PathBuf,
+    process::Command,
     sync::{
         mpsc::{sync_channel, SyncSender, TrySendError},
         Arc, Mutex, RwLock,
@@ -384,6 +385,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
         .init();
 
+    ensure_kernel_filesystems()?;
+
     let ebpf_loaded = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (event_sender, event_receiver) = sync_channel(8192);
     let model_path = std::env::var_os("REVIVOR_MODEL_PATH")
@@ -444,6 +447,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8181").await?;
     tracing::info!("Revivor Rust agent listening on http://127.0.0.1:8181");
     axum::serve(listener, app).await?;
+    Ok(())
+}
+
+fn ensure_kernel_filesystems() -> Result<(), Box<dyn std::error::Error>> {
+    let tracing_path = "/sys/kernel/tracing";
+    let security_path = "/sys/kernel/security";
+    let syscall_events_path = format!("{tracing_path}/events/syscalls");
+
+    if !is_mountpoint(tracing_path)? || !PathBuf::from(&syscall_events_path).is_dir() {
+        mount_kernel_filesystem("tracefs", tracing_path)?;
+    }
+    if !PathBuf::from(&syscall_events_path).is_dir() {
+        return Err(format!(
+            "syscall tracepoints are unavailable at {syscall_events_path} after mounting tracefs"
+        )
+        .into());
+    }
+
+    if !is_mountpoint(security_path)? {
+        mount_kernel_filesystem("securityfs", security_path)?;
+    }
+
+    Ok(())
+}
+
+fn is_mountpoint(path: &str) -> Result<bool, std::io::Error> {
+    let mountinfo = fs::read_to_string("/proc/self/mountinfo")?;
+    Ok(mountinfo
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(4))
+        .any(|mountpoint| mountpoint == path))
+}
+
+fn mount_kernel_filesystem(
+    filesystem: &str,
+    target: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    fs::create_dir_all(target)?;
+    let output = Command::new("mount")
+        .args(["-t", filesystem, filesystem, target])
+        .output()?;
+    if !output.status.success() {
+        return Err(format!(
+            "could not mount {filesystem} at {target}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )
+        .into());
+    }
+    tracing::info!(filesystem, target, "mounted kernel filesystem");
     Ok(())
 }
 

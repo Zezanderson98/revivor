@@ -102,11 +102,16 @@ cd /home/andersonzez12/revivor_project
   > ebpf-sensor/vmlinux.h
 ```
 
-If the syscall tracepoint is missing because tracefs is not mounted, mount it
-before starting the agent:
+The agent checks for tracefs and securityfs before attaching its eBPF programs.
+When either filesystem is not mounted, it attempts to mount it automatically;
+the process therefore needs root or `CAP_SYS_ADMIN`. `run_demo.sh` also ensures
+both mounts with `sudo` before starting the local demo. The agent exits with an
+explicit startup error if it cannot mount the filesystems or if syscall
+tracepoints remain unavailable.
 
 ```bash
-sudo mount -t tracefs tracefs /sys/kernel/tracing
+mountpoint -q /sys/kernel/tracing || sudo mount -t tracefs tracefs /sys/kernel/tracing
+mountpoint -q /sys/kernel/security || sudo mount -t securityfs securityfs /sys/kernel/security
 test -r /sys/kernel/tracing/events/syscalls/sys_enter_execve/id
 ```
 
@@ -130,9 +135,17 @@ curl http://127.0.0.1:8181/api/events
 Successful startup logs an attachment message for each eBPF program and
 `/health` reports `"ebpf_loaded":true`. LSM and Ring Buffer attachment require
 kernel support and sufficient privileges. The build fails if `vmlinux.h` is
-missing rather than silently producing a daemon with an inactive sensor.
-The sensor does not send process-wide `SIGKILL`; configured denials return
-`-EPERM` from the relevant LSM hook.
+missing rather than silently producing a daemon with an inactive sensor. The
+sensor does not send process-wide `SIGKILL`; configured denials return `-EPERM`
+from the relevant LSM hook.
+
+On WSL2, the startup checks avoid requiring a manual tracefs mount after reboot.
+The sensor and syscall tracepoint were verified live with `/health` reporting
+`"ebpf_loaded":true`; the same run reported `"onnx_loaded":true` and produced
+event records with ONNX scores. Envoy's agent-cluster request counter confirmed
+live polling, and its Wasm filter routed the automatically generated
+`auto-ebpf-ai-quarantine` rule to the quarantine upstream with no Wasm runtime
+errors.
 
 ## Phase 3: Envoy Proxy-Wasm Edge Filter
 
