@@ -1,6 +1,6 @@
 use std::{
-    collections::VecDeque,
-    sync::{Arc, Mutex},
+    collections::{HashSet, VecDeque},
+    sync::{Arc, Mutex, RwLock},
     time::Duration,
 };
 
@@ -51,6 +51,43 @@ struct SessionRecord {
     preserved: bool,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RerouteTarget {
+    Primary,
+    Quarantine,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum ProxyAction {
+    Block,
+    Reroute { target: RerouteTarget },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct ProxyRule {
+    id: String,
+    path_prefix: String,
+    #[serde(flatten)]
+    action: ProxyAction,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+struct ProxyRulesSnapshot {
+    revision: u64,
+    rules: Vec<ProxyRule>,
+}
+
+#[derive(Deserialize)]
+struct ProxyRulesUpdate {
+    rules: Vec<ProxyRule>,
+}
+
+const AUTO_EBPF_RULE_ID: &str = "auto-ebpf-ai-quarantine";
+const AUTO_EBPF_RULE_PREFIX: &str = "auto-ebpf-";
+const AUTO_EBPF_PATH_PREFIX: &str = "/ai";
+
 #[derive(Clone, Default)]
 struct TelemetryState {
     events: Arc<Mutex<VecDeque<TelemetryEvent>>>,
@@ -62,10 +99,25 @@ struct AppState {
     sessions: Cache<String, SessionRecord>,
     ebpf_loaded: Arc<std::sync::atomic::AtomicBool>,
     model_loaded: Arc<std::sync::atomic::AtomicBool>,
+    proxy_rules: Arc<RwLock<ProxyRulesSnapshot>>,
 }
 
 impl AppState {
     fn push_event(&self, event: TelemetryEvent) {
+        if event.action == "blocked" {
+            match self.install_auto_quarantine_rule() {
+                Ok(true) => tracing::warn!(
+                    pid = event.pid,
+                    tgid = event.tgid,
+                    comm = %event.comm,
+                    "installed automatic quarantine rule after explicit LSM denial"
+                ),
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::error!(%error, "could not install automatic quarantine rule")
+                }
+            }
+        }
         let mut events = self
             .telemetry
             .events
@@ -75,6 +127,36 @@ impl AppState {
         if events.len() > 1000 {
             events.pop_front();
         }
+    }
+
+    fn install_auto_quarantine_rule(&self) -> Result<bool, String> {
+        let mut current = self
+            .proxy_rules
+            .write()
+            .map_err(|_| "proxy rule state is unavailable".to_string())?;
+        if current
+            .rules
+            .iter()
+            .any(|rule| rule.id == AUTO_EBPF_RULE_ID)
+        {
+            return Ok(false);
+        }
+        if current.rules.len() >= 256 {
+            return Err("at most 256 proxy rules may be installed".to_string());
+        }
+
+        current.rules.insert(
+            0,
+            ProxyRule {
+                id: AUTO_EBPF_RULE_ID.to_string(),
+                path_prefix: AUTO_EBPF_PATH_PREFIX.to_string(),
+                action: ProxyAction::Reroute {
+                    target: RerouteTarget::Quarantine,
+                },
+            },
+        );
+        current.revision = current.revision.saturating_add(1);
+        Ok(true)
     }
 
     fn snapshot(&self) -> (u64, u64) {
@@ -107,6 +189,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .build(),
         ebpf_loaded,
         model_loaded,
+        proxy_rules: Arc::new(RwLock::new(ProxyRulesSnapshot::default())),
     };
 
     let app_state = state.clone();
@@ -126,6 +209,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = Router::new()
         .route("/health", get(health))
         .route("/api/events", get(events))
+        .route(
+            "/api/envoy/rules",
+            get(get_proxy_rules).put(update_proxy_rules),
+        )
         .route(
             "/api/sessions/{session_id}",
             get(get_session).post(preserve_session),
@@ -186,6 +273,101 @@ async fn preserve_session(
         .insert(record.session_id.clone(), record.clone())
         .await;
     Json(record)
+}
+
+async fn get_proxy_rules(
+    State(state): State<AppState>,
+) -> Result<Json<ProxyRulesSnapshot>, (StatusCode, String)> {
+    state
+        .proxy_rules
+        .read()
+        .map(|snapshot| Json(snapshot.clone()))
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "proxy rule state is unavailable".to_string(),
+            )
+        })
+}
+
+async fn update_proxy_rules(
+    State(state): State<AppState>,
+    Json(update): Json<ProxyRulesUpdate>,
+) -> Result<Json<ProxyRulesSnapshot>, (StatusCode, String)> {
+    validate_proxy_rules(&update.rules).map_err(|error| (StatusCode::BAD_REQUEST, error))?;
+    if update
+        .rules
+        .iter()
+        .any(|rule| rule.id.starts_with(AUTO_EBPF_RULE_PREFIX))
+    {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "auto-ebpf rule IDs are reserved for the sensor".to_string(),
+        ));
+    }
+
+    let mut current = state.proxy_rules.write().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "proxy rule state is unavailable".to_string(),
+        )
+    })?;
+    let auto_rules: Vec<_> = current
+        .rules
+        .iter()
+        .filter(|rule| rule.id.starts_with(AUTO_EBPF_RULE_PREFIX))
+        .cloned()
+        .collect();
+    if auto_rules.len() + update.rules.len() > 256 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "at most 256 proxy rules may be installed".to_string(),
+        ));
+    }
+    let mut rules = auto_rules;
+    rules.extend(update.rules);
+    let snapshot = ProxyRulesSnapshot {
+        revision: current.revision.saturating_add(1),
+        rules,
+    };
+    *current = snapshot.clone();
+    Ok(Json(snapshot))
+}
+
+fn validate_proxy_rules(rules: &[ProxyRule]) -> Result<(), String> {
+    if rules.len() > 256 {
+        return Err("at most 256 proxy rules may be installed".to_string());
+    }
+
+    let mut ids = HashSet::with_capacity(rules.len());
+    for rule in rules {
+        if rule.id.is_empty()
+            || rule.id.len() > 64
+            || !rule
+                .id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Err("rule IDs must be 1-64 ASCII letters, digits, '-' or '_'".to_string());
+        }
+        if !ids.insert(&rule.id) {
+            return Err(format!("duplicate proxy rule ID: {}", rule.id));
+        }
+        if rule.path_prefix.is_empty()
+            || rule.path_prefix.len() > 1024
+            || !rule.path_prefix.starts_with('/')
+            || rule
+                .path_prefix
+                .bytes()
+                .any(|byte| byte.is_ascii_control() || matches!(byte, b'?' | b'#' | b'\\'))
+        {
+            return Err(format!(
+                "rule {} must use a valid absolute URL path prefix",
+                rule.id
+            ));
+        }
+    }
+    Ok(())
 }
 
 async fn run_sensor(state: AppState) -> Result<(), Box<dyn std::error::Error>> {
@@ -278,4 +460,93 @@ async fn probe_model(state: AppState) -> Result<(), Box<dyn std::error::Error>> 
         }
     }
     Err("no ONNX model found".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_block_and_reroute_rules() {
+        let rules = vec![
+            ProxyRule {
+                id: "block-admin".to_string(),
+                path_prefix: "/admin".to_string(),
+                action: ProxyAction::Block,
+            },
+            ProxyRule {
+                id: "quarantine-ai".to_string(),
+                path_prefix: "/ai".to_string(),
+                action: ProxyAction::Reroute {
+                    target: RerouteTarget::Quarantine,
+                },
+            },
+        ];
+
+        assert!(validate_proxy_rules(&rules).is_ok());
+    }
+
+    #[test]
+    fn rejects_invalid_paths_and_duplicate_ids() {
+        let invalid_path = ProxyRule {
+            id: "invalid-path".to_string(),
+            path_prefix: "admin".to_string(),
+            action: ProxyAction::Block,
+        };
+        assert!(validate_proxy_rules(&[invalid_path]).is_err());
+
+        let duplicate_rules = vec![
+            ProxyRule {
+                id: "same".to_string(),
+                path_prefix: "/one".to_string(),
+                action: ProxyAction::Block,
+            },
+            ProxyRule {
+                id: "same".to_string(),
+                path_prefix: "/two".to_string(),
+                action: ProxyAction::Block,
+            },
+        ];
+        assert!(validate_proxy_rules(&duplicate_rules).is_err());
+    }
+
+    #[test]
+    fn only_explicit_denials_install_one_auto_quarantine_rule() {
+        let state = AppState {
+            telemetry: TelemetryState::default(),
+            sessions: Cache::builder().max_capacity(10).build(),
+            ebpf_loaded: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            model_loaded: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            proxy_rules: Arc::new(RwLock::new(ProxyRulesSnapshot::default())),
+        };
+        let event = |action| TelemetryEvent {
+            timestamp_ns: 1,
+            pid: 7,
+            tgid: 7,
+            kind: "exec",
+            action,
+            comm: "worker".to_string(),
+        };
+
+        state.push_event(event("observed"));
+        assert!(state
+            .proxy_rules
+            .read()
+            .expect("proxy rule state")
+            .rules
+            .is_empty());
+
+        state.push_event(event("blocked"));
+        state.push_event(event("blocked"));
+        let snapshot = state.proxy_rules.read().expect("proxy rule state");
+        assert_eq!(snapshot.rules.len(), 1);
+        assert_eq!(snapshot.rules[0].id, AUTO_EBPF_RULE_ID);
+        assert_eq!(snapshot.rules[0].path_prefix, "/ai");
+        assert!(matches!(
+            snapshot.rules[0].action,
+            ProxyAction::Reroute {
+                target: RerouteTarget::Quarantine
+            }
+        ));
+    }
 }

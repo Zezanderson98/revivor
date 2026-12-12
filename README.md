@@ -147,8 +147,21 @@ re-evaluates the changed authority against those static routes. The Wasm filter
 removes any client-supplied marker before evaluating policy. The default empty
 ruleset passes traffic through unchanged.
 
-Build the Wasm module and validate/run Envoy from the repository root. This
-requires an Envoy build with the V8 Wasm runtime enabled:
+On Ubuntu x86_64, install the official Envoy release binary. The example pins
+v1.40.2 and verifies the SHA-256 digest published by the Envoy GitHub release
+before installing it:
+
+```bash
+curl -fL -o /tmp/envoy-1.40.2-linux-x86_64 \
+  https://github.com/envoyproxy/envoy/releases/download/v1.40.2/envoy-1.40.2-linux-x86_64
+echo '1d64506e25c1844f146162ddb2ece7010fa4e784faddb40a079021491f1f03cc  /tmp/envoy-1.40.2-linux-x86_64' \
+  | sha256sum --check
+sudo install -m 0755 /tmp/envoy-1.40.2-linux-x86_64 /usr/local/bin/envoy
+envoy --version
+```
+
+Build the Wasm module for Envoy's V8 runtime and validate its configuration
+before running it:
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -177,3 +190,24 @@ The filter keeps its last valid snapshot if a poll fails. Until the first valid
 snapshot arrives, traffic continues without policy changes. Envoy's Wasm filter
 is an evolving extension; review Envoy's security and compatibility guidance
 before deploying beyond a trusted local environment.
+
+An explicit LSM `-EPERM` denial reported by the eBPF Ring Buffer inserts the
+deduplicated rule `auto-ebpf-ai-quarantine` at the front of the live ruleset.
+It reroutes only `/ai` requests to the statically configured quarantine
+upstream. Allowed `execve` and connect telemetry is recorded but never creates
+an automatic rule. Manual rule updates preserve sensor-generated rules, and
+`auto-ebpf-` IDs are reserved for the sensor. Phase 4 adds model-anomaly
+triggers to this same rule path.
+
+The local agent and Wasm filter can also be exercised with a manual block rule:
+
+```bash
+curl -X PUT http://127.0.0.1:8181/api/envoy/rules \
+  -H 'content-type: application/json' \
+  -d '{"rules":[{"id":"block-admin","path_prefix":"/admin","action":"block"}]}'
+curl -i http://127.0.0.1:10000/admin
+```
+
+The second command should return HTTP 403. The Envoy listener, admin interface,
+and agent rule-update API are loopback-only; do not expose the unauthenticated
+rule-update endpoint to untrusted networks.

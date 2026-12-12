@@ -52,8 +52,10 @@ static __always_inline void emit_event(__u32 kind, __u32 action)
 SEC("lsm/bprm_check_security")
 int BPF_PROG(revivor_bprm_check, struct linux_binprm *bprm, int ret)
 {
-    if (ret)
+    if (ret) {
+        emit_event(1, ret == -EPERM ? 1 : 0);
         return ret;
+    }
 
     __u32 pid = bpf_get_current_pid_tgid();
     __u32 *denied = bpf_map_lookup_elem(&denied_pids, &pid);
@@ -70,8 +72,10 @@ SEC("lsm/socket_connect")
 int BPF_PROG(revivor_socket_connect, struct socket *sock,
              struct sockaddr *address, int addrlen, int ret)
 {
-    if (ret)
+    if (ret) {
+        emit_event(2, ret == -EPERM ? 1 : 0);
         return ret;
+    }
 
     __u32 tgid = bpf_get_current_pid_tgid() >> 32;
     __u32 *isolated = bpf_map_lookup_elem(&isolated_tids, &tgid);
