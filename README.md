@@ -64,6 +64,8 @@ python3 -m http.server 3000 --directory test-kit
 
 Then enter `http://127.0.0.1:3000` in the dashboard.
 
+The dashboard also includes a browser-based Firmware & Vendor Update Integrity Checker. It hashes selected files locally with Web Crypto, compares them with an optional vendor SHA-256 checksum, and adds the latest result to downloaded audit reports without uploading the file.
+
 
 
 
