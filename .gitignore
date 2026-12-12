@@ -17,3 +17,9 @@ venv/
 *.csv
 logs/
 audit_report.md
+
+# Generated ML artifacts and reviewed local training data
+ml-pipeline/model.onnx
+ml-pipeline/model_v*.onnx
+ml-pipeline/models/
+ml-pipeline/data/

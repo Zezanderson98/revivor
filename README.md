@@ -32,7 +32,7 @@ source code:
 4. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
 5. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
-## Afternoon Audit & Drift Test Kit
+## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
 The Phase 1 test kit is dependency-light and runs entirely on the local machine. It checks a loopback or private-network target, measures response latency, performs concurrent session-preservation probes, fingerprints response behavior, and generates Markdown and printable HTML reports.
 
@@ -75,7 +75,7 @@ python3 -m http.server 3000 --directory test-kit
 
 Then enter `http://127.0.0.1:3000` in the dashboard.
 
-## Phase 2: Kernel Sensor and Rust Healing Agent
+## Phase 2: eBPF Kernel Sensor and Rust Healing Agent
 
 Phase 2 provides a libbpf-rs Rust daemon, an eBPF Ring Buffer event map, LSM hooks,
 and a tracepoint hook. It also preserves short-lived sessions in an in-memory `moka`
@@ -161,11 +161,13 @@ envoy --version
 ```
 
 Build the Wasm module for Envoy's V8 runtime and validate its configuration
-before running it:
+before running it. On `wasm32-unknown-unknown`, set the Proxy-Wasm SDK's
+initializer cfg so Envoy registers the root context when it loads the module:
 
 ```bash
 rustup target add wasm32-unknown-unknown
-cargo build --manifest-path envoy-wasm/Cargo.toml \
+RUSTFLAGS='--cfg wasi_call_ctors' cargo build \
+  --manifest-path envoy-wasm/Cargo.toml \
   --target wasm32-unknown-unknown --release
 envoy --mode validate -c envoy-wasm/envoy.yaml
 envoy -c envoy-wasm/envoy.yaml
@@ -194,10 +196,10 @@ before deploying beyond a trusted local environment.
 An explicit LSM `-EPERM` denial reported by the eBPF Ring Buffer inserts the
 deduplicated rule `auto-ebpf-ai-quarantine` at the front of the live ruleset.
 It reroutes only `/ai` requests to the statically configured quarantine
-upstream. Allowed `execve` and connect telemetry is recorded but never creates
-an automatic rule. Manual rule updates preserve sensor-generated rules, and
-`auto-ebpf-` IDs are reserved for the sensor. Phase 4 adds model-anomaly
-triggers to this same rule path.
+upstream. Manual rule updates preserve sensor-generated rules, and `auto-ebpf-`
+IDs are reserved for the sensor. In Phase 4, allowed syscall telemetry can also
+trigger that rule if the active model reports an anomaly after the minimum
+event-window threshold.
 
 The local agent and Wasm filter can also be exercised with a manual block rule:
 
@@ -211,3 +213,89 @@ curl -i http://127.0.0.1:10000/admin
 The second command should return HTTP 403. The Envoy listener, admin interface,
 and agent rule-update API are loopback-only; do not expose the unauthenticated
 rule-update endpoint to untrusted networks.
+
+## Phase 4: Local ONNX Anomaly/Drift Pipeline
+
+The Rust agent performs local ONNX inference on each eBPF Ring Buffer event.
+Its five input features are event-window `exec_count`,
+`outbound_connections`, `unique_processes`, `denied_events`, and
+`events_per_minute`. Scores and model versions are included in `/api/events`.
+Explicit LSM `-EPERM` denials immediately install the deduplicated
+`auto-ebpf-ai-quarantine` rule. For observed events, an ONNX anomaly installs
+the same quarantine rule only after at least eight events have arrived in the
+60-second feature window. The rule is visible through `/api/envoy/rules` and
+the Wasm filter applies it on its next poll. Automatic rules are intentionally
+limited to the `/ai` prefix; they do not block unrelated application paths.
+
+### Train and promote a local model
+
+The training script creates a small, deterministic synthetic baseline when no
+reviewed baseline is provided. For real deployments, provide reviewed feature
+rows as newline-delimited JSON with exactly the five feature names above.
+Model promotion validates the ONNX graph and uses a same-directory atomic
+rename:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r ml-pipeline/requirements.txt
+python3 ml-pipeline/train_model.py
+```
+
+By default the model is written to
+`ml-pipeline/models/active_model.onnx`. To train from reviewed rows, use
+`--baseline-jsonl PATH`; use `--output PATH` to select a different output.
+Optional explicit LSM-denial feature rows at
+`ml-pipeline/data/captured_denials.jsonl` help calibrate the anomaly threshold.
+The agent also appends denial feature rows to this local file; it is capped at
+8 MiB and ignored by Git.
+
+The retraining daemon watches the reviewed baseline and denial-sample files,
+queues retraining in a background worker when either changes, validates the
+result, stores a versioned model, and atomically replaces `active_model.onnx`.
+It requires at least 32 reviewed baseline rows. Start it with:
+
+```bash
+python3 ml-pipeline/retrain_daemon.py \
+  --baseline-jsonl ml-pipeline/data/approved_baseline.jsonl \
+  --denied-jsonl ml-pipeline/data/captured_denials.jsonl
+```
+
+For a one-time promotion, add `--once`. Keep training inputs local and review
+captured samples before relying on them to change a production policy.
+
+### Zero-downtime model reload
+
+The agent watches the active model path every two seconds and computes its
+SHA-256 version. A candidate session is loaded and validated off the request
+path; only after successful validation does the agent atomically replace the
+shared session pointer. Inferences already using the previous session can
+finish, and an invalid or partially written replacement leaves the current
+model active. The default path is `ml-pipeline/models/active_model.onnx`;
+`REVIVOR_MODEL_PATH` and `REVIVOR_DENIED_SAMPLES_PATH` can override the model
+and captured-denial paths.
+
+Start the agent as described in Phase 2, then check its model status and
+optionally request an immediate reload:
+
+```bash
+curl http://127.0.0.1:8181/health
+curl -X POST http://127.0.0.1:8181/api/ml/reload
+```
+
+`/health` reports `onnx_loaded` and the active `model_version` (a SHA-256
+digest). The reload endpoint reports whether it loaded a different model or
+found the current version unchanged. Model changes are detected automatically;
+the agent does not need to restart, and active user sessions remain available.
+The agent, model reload endpoint, and policy-update endpoint are loopback-only.
+
+Run the ML tests and build checks from the repository root:
+
+```bash
+python3 -m unittest discover -s ml-pipeline -p 'test_*.py' -v
+cargo test --manifest-path rust-agent/Cargo.toml
+cargo build --manifest-path rust-agent/Cargo.toml --release
+RUSTFLAGS='--cfg wasi_call_ctors' cargo build \
+  --manifest-path envoy-wasm/Cargo.toml \
+  --target wasm32-unknown-unknown --release
+envoy --mode validate -c envoy-wasm/envoy.yaml
+```
