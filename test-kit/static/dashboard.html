@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Revivor - Afternoon Security & Drift Audit</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17202a;
+      --muted: #5d6673;
+      --brand: #5b21b6;
+      --brand-soft: #ede9fe;
+      --surface: #ffffff;
+      --line: #dfe3ea;
+      --good: #176b45;
+      --warning: #a15c00;
+      --danger: #a32626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: linear-gradient(145deg, #f7f7fb 0%, #edf4ff 100%);
+    }
+    .shell { max-width: 980px; margin: 0 auto; padding: 2rem 1rem 3rem; }
+    header { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+    .logo {
+      display: grid; place-items: center; width: 52px; height: 52px;
+      border-radius: 14px; background: var(--brand); color: white;
+      font-size: 1.45rem; font-weight: 800;
+    }
+    h1 { margin: 0; font-size: clamp(1.55rem, 4vw, 2.35rem); }
+    .subtitle { margin: 0.25rem 0 0; color: var(--muted); }
+    .panel {
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 18px; padding: 1.25rem; box-shadow: 0 12px 36px rgba(30, 41, 59, 0.08);
+    }
+    .target-row { display: grid; grid-template-columns: 1fr auto; gap: 0.75rem; }
+    label { display: block; font-weight: 700; margin-bottom: 0.5rem; }
+    input {
+      width: 100%; min-height: 48px; border: 1px solid #aeb6c4; border-radius: 10px;
+      padding: 0.75rem 0.9rem; font-size: 1rem;
+    }
+    button {
+      min-height: 48px; border: 0; border-radius: 10px; padding: 0.75rem 1.1rem;
+      font-weight: 800; cursor: pointer;
+    }
+    .run { background: var(--brand); color: white; }
+    button:disabled { cursor: wait; opacity: 0.72; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #a78bfa; outline-offset: 2px; }
+    .progress-wrap { display: none; margin-top: 1.25rem; }
+    .progress-wrap.visible { display: block; }
+    .progress-label { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.45rem; }
+    progress { width: 100%; height: 16px; accent-color: var(--brand); }
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+      padding: 1.1rem; min-height: 145px;
+    }
+    .card h2 { margin: 0 0 0.6rem; font-size: 0.95rem; color: var(--muted); }
+    .value { font-size: clamp(1.65rem, 5vw, 2.35rem); font-weight: 800; }
+    .explanation { margin-top: 0.5rem; color: var(--muted); line-height: 1.45; }
+    .good { color: var(--good); } .warning { color: var(--warning); } .danger { color: var(--danger); }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+    .download { background: var(--brand-soft); color: #3b1767; }
+    .print { background: #edf1f6; color: var(--ink); }
+    .error {
+      display: none; margin-top: 1rem; border-left: 5px solid var(--danger);
+      background: #fff1f1; padding: 0.85rem 1rem; border-radius: 8px;
+    }
+    .error.visible { display: block; }
+    .scope {
+      margin-top: 1rem; padding: 0.9rem 1rem; border-radius: 10px;
+      background: #f6f7f9; color: var(--muted); font-size: 0.92rem;
+    }
+    [hidden] { display: none !important; }
+    @media (max-width: 680px) {
+      .shell { padding-top: 1.2rem; }
+      .target-row, .cards { grid-template-columns: 1fr; }
+      .run { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="logo" aria-hidden="true">R</div>
+      <div>
+        <h1>Afternoon Security &amp; Drift Audit</h1>
+        <p class="subtitle">A plain-English local check for session survival and silent changes.</p>
+      </div>
+    </header>
+
+    <section class="panel" aria-labelledby="target-heading">
+      <label id="target-heading" for="targetUrl">Local target URL</label>
+      <div class="target-row">
+        <input id="targetUrl" type="url" value="http://127.0.0.1:3000" aria-describedby="targetHelp">
+        <button class="run" id="runAudit" type="button">Run Afternoon Security &amp; Drift Audit</button>
+      </div>
+      <p id="targetHelp" class="scope">Use a loopback or private-network URL. The dashboard does not send your audit to Revivor or any third party.</p>
+    </section>
+
+    <div class="progress-wrap" id="progressWrap" role="status" aria-live="polite">
+      <div class="progress-label">
+        <span id="progressStep">Preparing audit</span>
+        <strong id="progressText">0%</strong>
+      </div>
+      <progress id="progressBar" max="100" value="0">0%</progress>
+    </div>
+
+    <div class="error" id="errorBox" role="alert"></div>
+
+    <section class="cards" id="results" aria-label="Audit results" hidden>
+      <article class="card">
+        <h2>Active User Session Survival Rate</h2>
+        <div class="value" id="survivalValue">-</div>
+        <div class="explanation" id="survivalHelp"></div>
+      </article>
+      <article class="card">
+        <h2>Response Latency</h2>
+        <div class="value" id="latencyValue">-</div>
+        <div class="explanation">Average time for repeated local responses.</div>
+      </article>
+      <article class="card">
+        <h2>Exploits Blocked</h2>
+        <div class="value" id="blockedValue">-</div>
+        <div class="explanation" id="blockedHelp"></div>
+      </article>
+      <article class="card">
+        <h2>Silent Vendor/Agent Drift Detected</h2>
+        <div class="value" id="driftValue">-</div>
+        <div class="explanation" id="driftHelp"></div>
+      </article>
+    </section>
+
+    <div class="actions" id="actions" hidden>
+      <button class="download" id="downloadMd" type="button">Download Compliance Report (.md)</button>
+      <button class="print" id="openHtml" type="button">Open Printable HTML Summary</button>
+    </div>
+  </main>
+
+  <script>
+    const targetUrl = document.getElementById("targetUrl");
+    const runAudit = document.getElementById("runAudit");
+    const progressWrap = document.getElementById("progressWrap");
+    const progressBar = document.getElementById("progressBar");
+    const progressText = document.getElementById("progressText");
+    const progressStep = document.getElementById("progressStep");
+    const errorBox = document.getElementById("errorBox");
+    const results = document.getElementById("results");
+    const actions = document.getElementById("actions");
+    let currentRunId = null;
+
+    function setProgress(progress, step) {
+      progressWrap.classList.add("visible");
+      progressBar.value = progress;
+      progressBar.textContent = `${progress}%`;
+      progressText.textContent = `${progress}%`;
+      progressStep.textContent = step;
+    }
+
+    function showError(message) {
+      errorBox.textContent = message;
+      errorBox.classList.add("visible");
+    }
+
+    function setCardTone(element, tone) {
+      element.classList.remove("good", "warning", "danger");
+      if (tone) element.classList.add(tone);
+    }
+
+    async function poll(runId) {
+      for (;;) {
+        const response = await fetch(`/api/audit/${runId}`);
+        if (!response.ok) throw new Error("The audit status could not be read.");
+        const status = await response.json();
+        setProgress(status.progress, status.step);
+
+        if (status.status === "error") {
+          throw new Error(status.error || "The audit could not be completed.");
+        }
+        if (status.status === "complete") {
+          render(status.metrics);
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+    }
+
+    function render(metrics) {
+      results.hidden = false;
+      actions.hidden = false;
+
+      const survival = document.getElementById("survivalValue");
+      survival.textContent = `${metrics.session_survival_rate.toFixed(1)}%`;
+      document.getElementById("survivalHelp").textContent =
+        `${metrics.successful_session_requests} of ${metrics.session_request_count} repeated requests completed successfully.`;
+      setCardTone(survival, metrics.session_survival_rate >= 90 ? "good" : metrics.session_survival_rate >= 70 ? "warning" : "danger");
+
+      const latency = document.getElementById("latencyValue");
+      latency.textContent = `${metrics.response_latency_ms.toFixed(1)} ms`;
+      setCardTone(latency, metrics.response_latency_ms < 500 ? "good" : metrics.response_latency_ms < 1500 ? "warning" : "danger");
+
+      const blocked = document.getElementById("blockedValue");
+      blocked.textContent = `${metrics.exploits_blocked} of 3`;
+      document.getElementById("blockedHelp").textContent =
+        metrics.exploits_blocked >= 3 ? "All basic suspicious probes received blocking or refusal behavior." :
+        "No production result should be inferred from this limited probe.";
+      setCardTone(blocked, metrics.exploits_blocked >= 3 ? "good" : "warning");
+
+      const drift = document.getElementById("driftValue");
+      drift.textContent = metrics.drift_detected ? "Detected" : "Not detected";
+      document.getElementById("driftHelp").textContent =
+        metrics.drift_details?.length ? metrics.drift_details.join("; ") : "Repeated responses remained consistent.";
+      setCardTone(drift, metrics.drift_detected ? "warning" : "good");
+    }
+
+    runAudit.addEventListener("click", async () => {
+      errorBox.classList.remove("visible");
+      results.hidden = true;
+      actions.hidden = true;
+      runAudit.disabled = true;
+      setProgress(0, "Starting the local audit");
+
+      try {
+        const response = await fetch("/api/audit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target_url: targetUrl.value })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "The audit could not start.");
+        currentRunId = payload.run_id;
+        await poll(currentRunId);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        runAudit.disabled = false;
+      }
+    });
+
+    document.getElementById("downloadMd").addEventListener("click", () => {
+      if (currentRunId) window.location.href = `/api/audit/${currentRunId}/report.md`;
+    });
+
+    document.getElementById("openHtml").addEventListener("click", () => {
+      if (currentRunId) window.open(`/api/audit/${currentRunId}/report.html`, "_blank", "noopener");
+    });
+  </script>
+</body>
+</html>

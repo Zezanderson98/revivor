@@ -1,0 +1,19 @@
+# Rust build artifacts
+target/
+**/*.rs.bk
+
+# eBPF compiled object files
+*.o
+vmlinux.h
+
+# Python environments & cache
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# Large datasets & logs
+*.pcap
+*.csv
+logs/
+audit_report.md
