@@ -66,6 +66,7 @@
     .good { color: var(--good); } .warning { color: var(--warning); } .danger { color: var(--danger); }
     .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
     .download { background: var(--brand-soft); color: #3b1767; }
+    .download-html { background: #176b45; color: white; }
     .print { background: #edf1f6; color: var(--ink); }
     .error {
       display: none; margin-top: 1rem; border-left: 5px solid var(--danger);
@@ -185,6 +186,7 @@
 
     <div class="actions" id="actions" hidden>
       <button class="download" id="downloadMd" type="button">Download Compliance Report (.md)</button>
+      <button class="download-html" id="downloadHtml" type="button">Download Compliance Report (HTML / Print PDF)</button>
       <button class="print" id="openHtml" type="button">Open Printable HTML Summary</button>
     </div>
 
@@ -360,6 +362,7 @@
 
     function firmwareHtml() {
       const section = document.createElement("section");
+      section.id = "firmware-integrity";
       section.innerHTML = "<h2>Firmware &amp; Vendor Update Integrity Check</h2>";
       const report = firmwareVerification;
       if (!report) {
@@ -373,8 +376,13 @@
         : report.outcome === "alert"
           ? "ALERT — Silent Modification / Tampering Detected"
           : "BASELINE CREATED — No Vendor Checksum Compared";
+      const badge = document.createElement("p");
+      const status = document.createElement("strong");
+      status.className = `firmware-badge ${report.outcome}`;
+      status.textContent = verdict;
+      badge.append(status);
+      section.append(badge);
       const details = [
-        ["Result", verdict],
         ["File", report.fileName],
         ["File size", `${report.fileSize} bytes`],
         ["Computed SHA-256", report.hash],
@@ -390,6 +398,14 @@
         section.append(paragraph);
       }
       return section.outerHTML;
+    }
+
+    function includeFirmwareResult(report) {
+      const firmwareSection = /<section id="firmware-integrity">[\s\S]*?<\/section>/i;
+      if (!firmwareSection.test(report)) {
+        throw new Error("The HTML report is missing its firmware integrity section.");
+      }
+      return report.replace(firmwareSection, firmwareHtml());
     }
 
     firmwareFile.addEventListener("change", () => selectFirmware(firmwareFile.files[0]));
@@ -556,6 +572,25 @@
       }
     });
 
+    document.getElementById("downloadHtml").addEventListener("click", async () => {
+      if (!currentRunId) return;
+      try {
+        const response = await fetch(`/api/audit/${currentRunId}/report.html`);
+        if (!response.ok) throw new Error("The HTML compliance report could not be loaded.");
+        const report = includeFirmwareResult(await response.text());
+        const url = URL.createObjectURL(new Blob([report], { type: "text/html;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "revivor_compliance_report.html";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        showError(error.message);
+      }
+    });
+
     document.getElementById("openHtml").addEventListener("click", async () => {
       if (!currentRunId) return;
       const reportWindow = window.open("about:blank", "_blank");
@@ -567,9 +602,9 @@
       try {
         const response = await fetch(`/api/audit/${currentRunId}/report.html`);
         if (!response.ok) throw new Error("The HTML report could not be loaded.");
-        const report = await response.text();
+        const report = includeFirmwareResult(await response.text());
         reportWindow.document.open();
-        reportWindow.document.write(report.replace(/<\/body>/i, `${firmwareHtml()}</body>`));
+        reportWindow.document.write(report);
         reportWindow.document.close();
       } catch (error) {
         reportWindow.close();

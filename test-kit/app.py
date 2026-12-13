@@ -76,4 +76,9 @@ async def html_report(run_id: str) -> HTMLResponse:
     reports = status.get("reports")
     if not reports:
         raise HTTPException(status_code=409, detail="Audit report is not ready")
-    return HTMLResponse(content=reports["html"])
+    return HTMLResponse(
+        content=reports["html"],
+        headers={
+            "Content-Disposition": "attachment; filename=revivor_compliance_report.html",
+        },
+    )

@@ -31,7 +31,7 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 
 ## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
-The Phase 1 test kit is dependency-light and runs entirely on the local machine. It checks a loopback or private-network target, measures response latency, performs concurrent session-preservation probes, fingerprints response behavior, and generates Markdown and printable HTML reports.
+The Phase 1 test kit is dependency-light and runs entirely on the local machine. It checks a loopback or private-network target, measures response latency, performs concurrent session-preservation probes, fingerprints response behavior, and exports reports as both Markdown and a styled, printable HTML report that can be saved as PDF.
 
 ### Requirements
 

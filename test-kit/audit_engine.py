@@ -458,50 +458,83 @@ Generated locally by Revivor.
         else:
             scope = "This is a direct or custom-target baseline; requests did not traverse the Revivor Envoy listener. Live stack status is included for comparison, but those services did not protect this target traffic."
         model_status = escape(str(stack["model_version"] or "not reported"))
-        rule_ids = escape(", ".join(
-            rule.get("id", "unnamed")
-            for rule in stack["envoy_rules"]
-            if isinstance(rule, dict)
-        ) or "none")
         live_stack = self._html_stack_status(stack)
+        envoy_rules = self._html_envoy_rules(stack["envoy_rules"])
         return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Revivor Afternoon Audit Report</title>
+  <title>Revivor Compliance Report</title>
   <style>
-    body {{ font-family: Arial, sans-serif; max-width: 800px; margin: 2rem auto; color: #17202a; padding: 0 1rem; }}
-    h1 {{ color: #5b21b6; }}
-    .cards {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }}
-    .card {{ border: 1px solid #d8dde6; border-radius: 12px; padding: 1rem; }}
-    .value {{ font-size: 1.7rem; font-weight: 700; }}
-    .stack-status {{ display: inline-block; padding: 0.3rem 0.55rem; border-radius: 5px; font-weight: 700; }}
+    :root {{ color-scheme: light; font-family: Arial, Helvetica, sans-serif; color: #17202a; background: #f3f6f8; }}
+    * {{ box-sizing: border-box; }}
+    body {{ max-width: 900px; margin: 2rem auto; padding: 2.5rem; background: #fff; line-height: 1.5; box-shadow: 0 8px 32px #17202a1a; }}
+    h1 {{ margin: 0; color: #14532d; font-size: 2rem; }}
+    h2 {{ margin: 1.8rem 0 0.6rem; padding-bottom: 0.35rem; border-bottom: 1px solid #d8e1e5; font-size: 1.2rem; }}
+    p {{ margin: 0.45rem 0; }}
+    .masthead {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }}
+    .eyebrow {{ color: #52616b; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }}
+    .print-button {{ flex: none; border: 0; border-radius: 6px; padding: 0.75rem 1rem; color: #fff; background: #176b45; font-size: 0.95rem; font-weight: 700; cursor: pointer; }}
+    .meta {{ color: #52616b; overflow-wrap: anywhere; }}
+    .cards {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; margin: 1.25rem 0; }}
+    .card {{ border: 1px solid #d8e1e5; border-radius: 8px; padding: 1rem; break-inside: avoid; }}
+    .card-label {{ color: #52616b; font-size: 0.88rem; font-weight: 700; }}
+    .value {{ margin-top: 0.2rem; font-size: 1.65rem; font-weight: 700; }}
+    table {{ width: 100%; border-collapse: collapse; margin: 0.7rem 0 1rem; }}
+    th, td {{ border: 1px solid #d8e1e5; padding: 0.55rem 0.65rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }}
+    th {{ background: #edf3ef; }}
+    .stack-status {{ display: inline-block; border-radius: 4px; padding: 0.2rem 0.45rem; font-size: 0.82rem; font-weight: 700; }}
     .stack-status.active {{ color: #14532d; background: #dcfce7; }}
     .stack-status.inactive {{ color: #7f1d1d; background: #fee2e2; }}
     .stack-status.unavailable {{ color: #713f12; background: #fef3c7; }}
-    @media print {{ body {{ margin: 0; }} }}
+    .firmware-badge {{ display: inline-block; border-radius: 4px; padding: 0.2rem 0.45rem; font-size: 0.82rem; font-weight: 700; }}
+    .firmware-badge.verified {{ color: #14532d; background: #dcfce7; }}
+    .firmware-badge.alert {{ color: #7f1d1d; background: #fee2e2; }}
+    .firmware-badge.baseline {{ color: #713f12; background: #fef3c7; }}
+    .hash-output {{ font-family: Consolas, monospace; overflow-wrap: anywhere; }}
+    .limitations {{ margin-top: 1rem; padding: 0.8rem; border-left: 4px solid #8290a1; background: #f3f6f8; }}
+    @media (max-width: 620px) {{ body {{ margin: 0; padding: 1.2rem; }} .masthead {{ display: block; }} .print-button {{ margin-top: 1rem; }} .cards {{ grid-template-columns: 1fr; }} }}
+    @media print {{
+      @page {{ size: auto; margin: 16mm; }}
+      :root {{ background: #fff; }}
+      body {{ max-width: none; margin: 0; padding: 0; box-shadow: none; font-size: 10pt; }}
+      .print-button {{ display: none !important; }}
+      h1, h2 {{ color: #17202a; }}
+      h2, table, .card, .limitations {{ break-inside: avoid; }}
+      th, .stack-status, .firmware-badge {{ print-color-adjust: exact; -webkit-print-color-adjust: exact; }}
+    }}
   </style>
 </head>
 <body>
-  <h1>Revivor Afternoon Security &amp; Drift Audit</h1>
-  <p><strong>Timestamp:</strong> {escape(timestamp)}</p>
-  <p><strong>Target:</strong> {escape(target_url)}</p>
-  <div class="cards">
-    <div class="card"><div>Active User Session Survival Rate</div><div class="value">{metrics["session_survival_rate"]:.1f}%</div></div>
-    <div class="card"><div>Response Latency</div><div class="value">{metrics["response_latency_ms"]:.1f} ms</div></div>
-    <div class="card"><div>Exploits Blocked</div><div class="value">{metrics["exploits_blocked"]}</div></div>
-    <div class="card"><div>Silent Vendor/Agent Drift</div><div class="value">{drift}</div></div>
+  <div class="masthead">
+    <div><p class="eyebrow">Local audit evidence</p><h1>Revivor Compliance Report</h1></div>
+    <button class="print-button" type="button" onclick="window.print()">Print / Save as PDF</button>
   </div>
-    <h2>Revivor Live Stack Status</h2>
-    {live_stack}
-    <p>Envoy HTTP 403: {metrics["envoy_403_count"]}; quarantine reroutes: {metrics["quarantine_reroute_count"]}; new eBPF LSM denials: {metrics["ebpf_lsm_denials"]}; other probe refusals: {metrics["other_probe_refusals"]}.</p>
-    <p>ONNX model: {model_status}. Envoy rules ({stack["envoy_rule_count"]}): {rule_ids}.</p>
-  <h2>What this means</h2>
-  <p>{metrics["successful_session_requests"]}/{metrics["session_request_count"]} session-preservation probes completed successfully.</p>
-  <p>Drift result: {drift_details}.</p>
+  <p class="meta"><strong>Report:</strong> Afternoon Security &amp; Drift Audit</p>
+  <p class="meta"><strong>Timestamp:</strong> {escape(timestamp)}</p>
+  <p class="meta"><strong>Target:</strong> {escape(target_url)}</p>
+  <div class="cards">
+    <div class="card"><div class="card-label">Active User Session Survival Rate</div><div class="value">{metrics["session_survival_rate"]:.1f}%</div><p>{metrics["successful_session_requests"]} of {metrics["session_request_count"]} repeated requests completed successfully.</p></div>
+    <div class="card"><div class="card-label">Response Latency</div><div class="value">{metrics["response_latency_ms"]:.1f} ms</div><p>Average time for repeated local responses.</p></div>
+    <div class="card"><div class="card-label">Observed Protection Actions</div><div class="value">{metrics["exploits_blocked"]}</div><p>Envoy 403: {metrics["envoy_403_count"]}; quarantine reroutes: {metrics["quarantine_reroute_count"]}; new eBPF LSM denials: {metrics["ebpf_lsm_denials"]}.</p></div>
+    <div class="card"><div class="card-label">Silent Vendor/Agent Drift</div><div class="value">{escape(drift)}</div><p>{drift_details}</p></div>
+  </div>
+  <h2>Revivor Live Stack Status</h2>
+  {live_stack}
+  <p><strong>ONNX model SHA-256 digest:</strong> <span class="hash-output">{model_status}</span></p>
+  <h2>Active Envoy Rules</h2>
+  {envoy_rules}
+  <p>Other probe refusals not attributed to Revivor: {metrics["other_probe_refusals"]}.</p>
+  <h2>Session Survival Details</h2>
+  <p>{metrics["successful_session_requests"]} of {metrics["session_request_count"]} session-preservation probes completed successfully ({metrics["session_survival_rate"]:.1f}% survival).</p>
+  <section id="firmware-integrity">
+    <h2>Firmware &amp; Vendor Update Integrity Check</h2>
+    <p>No firmware file was checked in this dashboard session.</p>
+  </section>
   <h2>Scope and limitations</h2>
-  <p>{escape(scope)} This does not replace a full application assessment or production intrusion prevention system.</p>
+  <p class="limitations">{escape(scope)} This does not replace a full application assessment or production intrusion prevention system.</p>
+  <p class="meta">Generated locally by Revivor.</p>
 </body>
 </html>
 """
@@ -537,6 +570,25 @@ Generated locally by Revivor.
             f'<tr><td>{escape(name)}</td><td><span class="stack-status {self._status_tone(active)}">{self._status_label(active)}</span> {escape(str(detail))}</td></tr>'
             for name, active, detail in rows
         ) + "</tbody></table>"
+
+    @staticmethod
+    def _html_envoy_rules(rules: list) -> str:
+        valid_rules = [rule for rule in rules if isinstance(rule, dict)]
+        if not valid_rules:
+            return "<p>No active Envoy rules were reported.</p>"
+        rows = "".join(
+            "<tr>"
+            f"<td>{escape(str(rule.get('id') or 'Unnamed rule'))}</td>"
+            f"<td>{escape(str(rule.get('action') or 'Not reported'))}</td>"
+            f"<td>{escape(str(rule.get('path_prefix') or 'Any path'))}</td>"
+            f"<td>{escape(str(rule.get('target') or 'Not applicable'))}</td>"
+            "</tr>"
+            for rule in valid_rules
+        )
+        return (
+            "<table><thead><tr><th>Rule</th><th>Action</th><th>Path</th>"
+            f"<th>Target</th></tr></thead><tbody>{rows}</tbody></table>"
+        )
 
     @staticmethod
     def _status_tone(value: bool | None) -> str:
