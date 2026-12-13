@@ -25,6 +25,10 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 4. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
 5. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
+## Live Audit Dashboard Preview
+
+![Revivor Live Audit Dashboard](assets/dashboard-audit.png)
+
 ## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
 The Phase 1 test kit is dependency-light and runs entirely on the local machine. It checks a loopback or private-network target, measures response latency, performs concurrent session-preservation probes, fingerprints response behavior, and generates Markdown and printable HTML reports.
