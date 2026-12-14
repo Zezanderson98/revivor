@@ -25,6 +25,24 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 4. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
 5. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
+```mermaid
+flowchart LR
+    User([Users & /ai Traffic]) --> Envoy[Envoy Proxy :10000<br/>+ Rust Proxy-Wasm Filter]
+    Envoy -->|Allowed Traffic| App[Protected App / FastAPI :8000]
+    Envoy -->|Quarantined /ai| Quar[Quarantine Listener :3001]
+
+    subgraph Linux_Host [Single Linux Host — Zero Target Code Changes]
+        App -.->|Syscalls| EBPF[Linux eBPF LSM & Tracepoints<br/>Blocks Harmful Ops via -EPERM]
+        EBPF -->|Zero-Copy Ring Buffer| Rust[Rust Healing Agent :8181<br/>+ In-Memory moka Session Cache]
+        Rust -->|Behavioral Features| ONNX[Local ONNX Runtime<br/>Zero-Downtime Hot-Reload]
+        ONNX -->|Anomaly Score| Rust
+        Rust -->|1s Live Rule Poll /api/envoy/rules| Envoy
+    end
+
+    UI[Afternoon Audit Dashboard<br/>+ Local Web Crypto Firmware Check] -->|Queries Live Telemetry & Audits| Envoy
+    UI -->|Reads Health & Events| Rust
+```
+
 ## Live Audit Dashboard Preview
 
 ![Revivor Live Audit Dashboard](assets/dashboard-audit.png)
