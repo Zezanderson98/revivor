@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img" aria-labelledby="title description">
+  <title id="title">Revivor closed-loop architecture</title>
+  <desc id="description">Users send traffic through Envoy to a protected application or quarantine listener. The application feeds syscall events to eBPF, which sends events through a zero-copy ring buffer to the Rust healing agent. The agent scores behavior with a local ONNX runtime, polls live rules back to Envoy, and shares telemetry with the audit dashboard.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0L10 5L0 10Z" fill="#334155"/>
+    </marker>
+    <marker id="blue-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0L10 5L0 10Z" fill="#2563eb"/>
+    </marker>
+    <marker id="green-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0L10 5L0 10Z" fill="#15803d"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #172033; }
+      .host { fill: #f7f9fc; stroke: #94a3b8; stroke-width: 2; }
+      .node { fill: #fff; stroke: #64748b; stroke-width: 2; }
+      .edge { fill: none; stroke: #334155; stroke-width: 3; marker-end: url(#arrow); }
+      .control { fill: none; stroke: #2563eb; stroke-width: 3; marker-end: url(#blue-arrow); }
+      .telemetry { fill: none; stroke: #15803d; stroke-width: 3; marker-end: url(#green-arrow); }
+      .edge-label { font-size: 17px; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 7px; stroke-linejoin: round; }
+      .node-title { font-size: 21px; font-weight: 700; }
+      .node-detail { font-size: 17px; fill: #475569; }
+    </style>
+  </defs>
+
+  <rect x="185" y="95" width="1375" height="850" rx="26" class="host"/>
+  <text x="220" y="140" font-size="21" font-weight="700" letter-spacing="1">SINGLE LINUX HOST — ZERO TARGET CODE CHANGES</text>
+
+  <rect x="20" y="382" width="140" height="94" rx="20" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="90" y="421" text-anchor="middle" class="node-title">Users</text>
+  <text x="90" y="449" text-anchor="middle" class="node-detail">&amp; /ai Traffic</text>
+
+  <rect x="325" y="380" width="325" height="128" rx="18" class="node"/>
+  <text x="487" y="427" text-anchor="middle" class="node-title">Envoy Proxy :10000</text>
+  <text x="487" y="463" text-anchor="middle" class="node-detail">Rust Proxy-Wasm Filter</text>
+
+  <rect x="760" y="260" width="320" height="125" rx="18" class="node"/>
+  <text x="920" y="307" text-anchor="middle" class="node-title">Protected App</text>
+  <text x="920" y="343" text-anchor="middle" class="node-detail">FastAPI :8000</text>
+
+  <rect x="760" y="445" width="320" height="120" rx="18" class="node"/>
+  <text x="920" y="491" text-anchor="middle" class="node-title">Quarantine Listener</text>
+  <text x="920" y="527" text-anchor="middle" class="node-detail">:3001</text>
+
+  <rect x="585" y="650" width="300" height="145" rx="18" class="node"/>
+  <text x="735" y="697" text-anchor="middle" class="node-title">Linux eBPF</text>
+  <text x="735" y="731" text-anchor="middle" class="node-detail">LSM &amp; Tracepoints</text>
+  <text x="735" y="762" text-anchor="middle" class="node-detail">Blocks harmful ops via -EPERM</text>
+
+  <rect x="975" y="650" width="300" height="145" rx="18" class="node"/>
+  <text x="1125" y="697" text-anchor="middle" class="node-title">Rust Healing Agent :8181</text>
+  <text x="1125" y="735" text-anchor="middle" class="node-detail">Zero-copy Ring Buffer</text>
+  <text x="1125" y="766" text-anchor="middle" class="node-detail">In-memory moka Session Cache</text>
+
+  <rect x="1320" y="650" width="215" height="145" rx="18" class="node"/>
+  <text x="1427" y="697" text-anchor="middle" class="node-title">Local ONNX</text>
+  <text x="1427" y="727" text-anchor="middle" class="node-detail">Runtime</text>
+  <text x="1427" y="762" text-anchor="middle" class="node-detail">Zero-downtime hot-reload</text>
+
+  <rect x="265" y="680" width="270" height="115" rx="18" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+  <text x="400" y="723" text-anchor="middle" class="node-title">Afternoon Audit</text>
+  <text x="400" y="754" text-anchor="middle" class="node-detail">Dashboard</text>
+  <text x="400" y="781" text-anchor="middle" font-size="15" class="node-detail">Local Web Crypto firmware check</text>
+
+  <path d="M160 429H325" class="edge"/>
+
+  <path d="M650 402H700V322H760" class="edge"/>
+  <text x="704" y="358" class="edge-label">Allowed Traffic</text>
+
+  <path d="M650 468H700V505H760" class="edge"/>
+  <text x="700" y="494" class="edge-label">Quarantined /ai</text>
+
+  <path d="M1080 322H1120V610H735V650" class="edge" stroke-dasharray="9 8"/>
+  <text x="1075" y="590" class="edge-label">Syscalls</text>
+
+  <path d="M885 722H975" class="edge"/>
+
+  <path d="M1125 650V615H1427V650" class="edge"/>
+  <text x="1276" y="605" text-anchor="middle" class="edge-label">Behavioral features</text>
+  <path d="M1427 795V825H1125V795" class="edge"/>
+  <text x="1276" y="850" text-anchor="middle" class="edge-label">Anomaly score</text>
+
+  <path d="M1125 650V175H487V380" class="control"/>
+  <rect x="682" y="153" width="315" height="38" rx="10" fill="#f7f9fc"/>
+  <text x="840" y="179" text-anchor="middle" class="edge-label" fill="#1d4ed8">1s live rule poll: /api/envoy/rules</text>
+
+  <path d="M400 680V508" class="telemetry"/>
+  <text x="415" y="606" class="edge-label" fill="#166534">Live telemetry &amp; audits</text>
+
+  <path d="M535 750V900H1125V795" class="telemetry"/>
+  <text x="824" y="930" text-anchor="middle" class="edge-label" fill="#166534">Reads health &amp; events</text>
+</svg>
