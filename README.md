@@ -31,13 +31,38 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 
 ![Revivor Live Audit Dashboard](assets/dashboard-audit.png)
 
+## Clone & Quickstart Overview
+
+Clone the repository and enter it from any Linux, WSL2, or other Linux shell:
+
+```bash
+git clone https://github.com/Zezanderson98/revivor.git && cd revivor
+```
+
+The repository has four setup phases:
+
+1. **Phase 1 — Afternoon Audit Dashboard & Drift Test Kit:** create the Python environment and start the local audit dashboard and test kit.
+2. **Phase 2 — eBPF Kernel Sensor and Rust Healing Agent:** generate the kernel-matched BTF header, build the sensor and Rust daemon, and attach them with kernel privileges.
+3. **Phase 3 — Envoy Proxy-Wasm Edge Filter:** build the Wasm filter and install the pinned Envoy binary.
+4. **Phase 4 — Local ONNX Anomaly/Drift Pipeline:** train or promote a model, run ML validation, and verify zero-downtime reload behavior.
+
+After completing the Phase 1-3 build prerequisites, run the integrated local stack from the repository root:
+
+```bash
+./run_demo.sh
+```
+
+The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy, checks ports and mount state, waits for each service, and stops the processes it started when interrupted.
+
 ## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
 The Phase 1 test kit is dependency-light and runs entirely on the local machine. It checks a loopback or private-network target, measures response latency, performs concurrent session-preservation probes, fingerprints response behavior, and exports reports as both Markdown and a styled, printable HTML report that can be saved as PDF.
 
-### Requirements
+### Prerequisites
 
 - Python 3.10+
+- `python3-venv`
+- `pip`
 - Ubuntu, WSL2, or another Linux environment
 - For Phase 1 only: a local HTTP target
 - For the integrated stack: the Rust agent and Envoy/Wasm prerequisites from Phases 2 and 3
@@ -57,7 +82,6 @@ The default audit target is the Revivor-protected Envoy listener at `http://127.
 ### Start the dashboard
 
 ```bash
-cd /home/andersonzez12/revivor_project
 python3 -m venv .venv
 .venv/bin/pip install -r test-kit/requirements.txt
 .venv/bin/uvicorn app:app --app-dir test-kit --host 127.0.0.1 --port 8000 --reload
@@ -98,6 +122,17 @@ Phase 2 provides a libbpf-rs Rust daemon, an eBPF Ring Buffer event map, LSM hoo
 and a tracepoint hook. It also preserves short-lived sessions in an in-memory `moka`
 cache and exposes local health, event, and session APIs.
 
+### Prerequisites
+
+- Linux kernel 5.7+ with BTF enabled and exposed at `/sys/kernel/btf/vmlinux`
+- BPF LSM enabled in the running kernel
+- `root`/`sudo` or `CAP_BPF` + `CAP_SYS_ADMIN` privileges
+- Rust toolchain (`rustup` and `cargo`)
+- `bpftool`
+- `make`
+- System packages: `clang`, `llvm`, `libelf-dev`, `zlib1g-dev`, `libcap-dev`,
+  `libpcap-dev`, and `pahole`
+
 ### Build prerequisites
 
 ```bash
@@ -105,10 +140,9 @@ sudo apt-get update
 sudo apt-get install -y clang llvm libelf-dev zlib1g-dev libcap-dev libpcap-dev pahole
 ```
 
-Generate the kernel BTF header for this exact WSL2 kernel:
+Generate the kernel BTF header for the running Linux or WSL2 kernel:
 
 ```bash
-cd /home/andersonzez12/revivor_project
 # Install a kernel-matched bpftool package for your distribution if this command is unavailable.
 bpftool btf dump file /sys/kernel/btf/vmlinux format c > ebpf-sensor/vmlinux.h
 ```
@@ -150,6 +184,13 @@ reroute requests to the configured primary or quarantine cluster. A Lua filter
 clears the route cache only when Wasm marks a trusted reroute, so Envoy
 re-evaluates the updated authority. The Wasm filter removes any client-supplied
 marker before evaluating policy.
+
+### Prerequisites
+
+- Rust toolchain with the `wasm32-unknown-unknown` target
+- `curl`
+- `sha256sum`
+- Envoy v1.40.2
 
 On Ubuntu x86_64, install the official Envoy release binary. This pins v1.40.2
 and verifies the SHA-256 digest published by its GitHub release:
@@ -210,6 +251,11 @@ model versions appear in `/api/events`. Explicit LSM denials trigger the
 quarantine rule immediately. Observed events trigger it when the ONNX model
 reports an anomaly after at least eight events in the 60-second feature
 window. The auto rule targets `/ai`, not unrelated application paths.
+
+### Prerequisites
+
+- Python 3.10+ with dependencies from `ml-pipeline/requirements.txt` in `.venv`
+- The Rust agent built from Phase 2
 
 ### Train and promote a local model
 
@@ -278,7 +324,7 @@ RUSTFLAGS='--cfg wasi_call_ctors' cargo build \
 envoy --mode validate -c envoy-wasm/envoy.yaml
 ```
 
-## Harden eBPF startup mounts and verify WSL2 integration
+## Verification & Kernel Mount Hardening (Linux / WSL2)
 
 Before attaching eBPF programs, the Rust agent checks that tracefs and
 securityfs are mounted. If either is missing, it attempts to mount it

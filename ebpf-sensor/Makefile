@@ -12,7 +12,8 @@ $(OUT): revivor.bpf.c $(VMLINUX)
 
 $(VMLINUX):
 	@echo "Missing vmlinux.h. Generate it with:"
-	@echo "  /usr/local/sbin/bpftool btf dump file /sys/kernel/btf/vmlinux format c > ebpf-sensor/vmlinux.h"
+	@echo "  bpftool btf dump file /sys/kernel/btf/vmlinux format c > ebpf-sensor/vmlinux.h"
+	@echo "  (use the header for the running Linux or WSL2 kernel)"
 	@false
 
 clean:

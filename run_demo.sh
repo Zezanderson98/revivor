@@ -72,24 +72,41 @@ dashboard_pid=''
 agent_pid=''
 envoy_pid=''
 cleanup() {
-  if [[ -n "$envoy_pid" ]]; then
-    kill "$envoy_pid" 2>/dev/null || true
-    wait "$envoy_pid" 2>/dev/null || true
-  fi
-  if [[ -n "$agent_pid" ]]; then
-    sudo -n kill "$agent_pid" 2>/dev/null || true
-    wait "$agent_pid" 2>/dev/null || true
-  fi
-  if [[ -n "$dashboard_pid" ]]; then
-    kill "$dashboard_pid" 2>/dev/null || true
-    wait "$dashboard_pid" 2>/dev/null || true
-  fi
-  if [[ -n "$quarantine_pid" ]]; then
-    kill "$quarantine_pid" 2>/dev/null || true
-    wait "$quarantine_pid" 2>/dev/null || true
-  fi
+  trap - EXIT INT TERM
+
+  local pid
+  local -a pids=()
+  for pid in "$envoy_pid" "$agent_pid" "$dashboard_pid" "$quarantine_pid"; do
+    [[ -n "$pid" ]] && pids+=("$pid")
+  done
+
+  for pid in "${pids[@]}"; do
+    if [[ "$pid" == "$agent_pid" ]]; then
+      sudo -n kill "$pid" 2>/dev/null || true
+    else
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+
+  for pid in "${pids[@]}"; do
+    for _ in {1..20}; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      printf 'Demo service %s did not stop gracefully; forcing shutdown.\n' "$pid" >&2
+      if [[ "$pid" == "$agent_pid" ]]; then
+        sudo -n kill -KILL "$pid" 2>/dev/null || true
+      else
+        kill -KILL "$pid" 2>/dev/null || true
+      fi
+    fi
+    wait "$pid" 2>/dev/null || true
+  done
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 wait_for_url() {
   local url="$1"
