@@ -1,3 +1,22 @@
+
+<img width="100%" src="https://vercel.app" alt="Revivor Runtime Security Banner">
+
+<p align="center">
+  <img src="https://demolab.com" alt="Revivor Fiery Tagline" />
+</p>
+
+<p align="center">
+  <strong>Zero-Code-Change Runtime Self-Healing & Continuous Security Audit Framework</strong><br>
+  <sub>Protects active user sessions in the Linux kernel, quarantines threats at the edge, and detects silent software & AI drift offline</sub>
+</p>
+
+
+
+
+
+
+
+
 # Revivor🛡️⚡
 
 Revivor is an open-source Apache-2.0 project for preserving active user sessions and auditing AI agents and software drift. It is designed for startups, nonprofits, clinics, tenants' unions, and other organizations that need practical security visibility without an expensive security consultant.
