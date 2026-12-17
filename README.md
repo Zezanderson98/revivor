@@ -17,6 +17,7 @@
 
 
 
+
 # Revivor🛡️⚡
 
 Revivor is an open-source Apache-2.0 project for preserving active user sessions and auditing AI agents and software drift. It is designed for startups, nonprofits, clinics, tenants' unions, and other organizations that need practical security visibility without an expensive security consultant.
