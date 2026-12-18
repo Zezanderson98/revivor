@@ -1,14 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200" viewBox="0 0 1200 200" preserveAspectRatio="none">
   <defs>
-    <linearGradient id="banner" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#667085"/>
-      <stop offset=".5" stop-color="#7b9cf3"/>
-      <stop offset="1" stop-color="#b784f6"/>
+    <linearGradient id="embers" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#120309"/>
+      <stop offset=".34" stop-color="#7f1d1d"/>
+      <stop offset=".68" stop-color="#b91c1c"/>
+      <stop offset=".86" stop-color="#f97316"/>
+      <stop offset="1" stop-color="#facc15"/>
     </linearGradient>
+    <linearGradient id="molten" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7f1d1d"/>
+      <stop offset=".5" stop-color="#f0440a"/>
+      <stop offset="1" stop-color="#facc15"/>
+    </linearGradient>
+    <linearGradient id="flameText" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff4b0"/>
+      <stop offset=".32" stop-color="#facc15"/>
+      <stop offset=".66" stop-color="#fb641b"/>
+      <stop offset="1" stop-color="#fff4b0"/>
+      <animateTransform attributeName="gradientTransform" type="translate" values="-1 0;1 0;-1 0" dur="3s" repeatCount="indefinite"/>
+    </linearGradient>
+    <clipPath id="titleReveal">
+      <rect x="365" y="34" width="0" height="74">
+        <animate attributeName="width" from="0" to="470" dur="2.2s" fill="freeze"/>
+      </rect>
+    </clipPath>
+    <clipPath id="subtitleReveal">
+      <rect x="140" y="112" width="0" height="40">
+        <animate attributeName="width" from="0" to="920" dur="4s" begin="1s" fill="freeze"/>
+      </rect>
+    </clipPath>
   </defs>
-  <path fill="url(#banner)" d="M0 0h1200v157c-98 17-179-26-274-19-111 9-172 35-296 24-105-9-180-5-277 1-112 7-191-4-353-30V0z"/>
-  <path fill="#fff" fill-opacity=".32" d="M0 139c124 20 224 39 353 30 97-6 172-10 277-1 124 11 185-15 296-24 95-7 176 36 274 19v37H0z"/>
-  <path fill="#fff" fill-opacity=".2" d="M0 166c155 13 249-6 385-14 145-8 177 14 298 4 120-10 207-37 340-21 75 9 116 17 177 15v50H0z"/>
-  <text x="600" y="106" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="52" font-weight="700" text-anchor="middle">Revivor</text>
-  <text x="600" y="148" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" text-anchor="middle">Runtime Self-Healing &amp; Continuous Security Audit Framework</text>
+  <rect width="1200" height="200" fill="url(#embers)"/>
+  <path fill="#4a0c06" d="M0 151 C100 140 200 168 300 153 C400 138 500 169 600 153 C700 139 800 168 900 153 C1000 138 1100 168 1200 151 V200 H0 Z">
+    <animate attributeName="d" dur="4s" repeatCount="indefinite" values="
+      M0 151 C100 140 200 168 300 153 C400 138 500 169 600 153 C700 139 800 168 900 153 C1000 138 1100 168 1200 151 V200 H0 Z;
+      M0 157 C100 170 200 139 300 155 C400 171 500 141 600 155 C700 169 800 140 900 155 C1000 171 1100 140 1200 157 V200 H0 Z;
+      M0 148 C100 135 200 165 300 150 C400 136 500 165 600 150 C700 136 800 166 900 150 C1000 135 1100 165 1200 148 V200 H0 Z;
+      M0 151 C100 140 200 168 300 153 C400 138 500 169 600 153 C700 139 800 168 900 153 C1000 138 1100 168 1200 151 V200 H0 Z"/>
+  </path>
+  <path fill="url(#molten)" fill-opacity=".92" d="M0 165 C120 151 200 180 320 165 C440 150 520 181 640 165 C760 151 840 180 960 165 C1080 150 1140 176 1200 162 V200 H0 Z">
+    <animate attributeName="d" dur="3.2s" repeatCount="indefinite" values="
+      M0 165 C120 151 200 180 320 165 C440 150 520 181 640 165 C760 151 840 180 960 165 C1080 150 1140 176 1200 162 V200 H0 Z;
+      M0 171 C120 181 200 151 320 168 C440 183 520 152 640 168 C760 182 840 151 960 168 C1080 183 1140 151 1200 169 V200 H0 Z;
+      M0 159 C120 146 200 176 320 160 C440 146 520 177 640 160 C760 146 840 176 960 160 C1080 146 1140 173 1200 158 V200 H0 Z;
+      M0 165 C120 151 200 180 320 165 C440 150 520 181 640 165 C760 151 840 180 960 165 C1080 150 1140 176 1200 162 V200 H0 Z"/>
+  </path>
+  <path fill="none" stroke="#ffb02e" stroke-opacity=".85" stroke-width="3" d="M0 171 C120 157 200 186 320 171 C440 156 520 187 640 171 C760 157 840 186 960 171 C1080 156 1140 182 1200 168">
+    <animate attributeName="d" dur="3.2s" repeatCount="indefinite" values="
+      M0 171 C120 157 200 186 320 171 C440 156 520 187 640 171 C760 157 840 186 960 171 C1080 156 1140 182 1200 168;
+      M0 177 C120 187 200 157 320 174 C440 189 520 158 640 174 C760 188 840 157 960 174 C1080 189 1140 157 1200 175;
+      M0 165 C120 152 200 182 320 166 C440 152 520 183 640 166 C760 152 840 182 960 166 C1080 152 1140 179 1200 164;
+      M0 171 C120 157 200 186 320 171 C440 156 520 187 640 171 C760 157 840 186 960 171 C1080 156 1140 182 1200 168"/>
+  </path>
+  <text x="600" y="94" fill="url(#flameText)" font-family="Arial, Helvetica, sans-serif" font-size="56" font-weight="700" text-anchor="middle" clip-path="url(#titleReveal)">Revivor</text>
+  <text x="600" y="144" fill="url(#flameText)" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="600" text-anchor="middle" clip-path="url(#subtitleReveal)">Runtime Self-Healing &amp; Continuous Security Audit Framework</text>
 </svg>
