@@ -21,7 +21,7 @@
     </linearGradient>
     <clipPath id="titleReveal">
       <rect x="365" y="34" width="0" height="74">
-        <animate attributeName="width" from="0" to="470" dur="2.2s" fill="freeze"/>
+        <animate attributeName="width" values="0;470;470;0;0" keyTimes="0;.55;.78;.84;1" dur="4.5s" repeatCount="indefinite"/>
       </rect>
     </clipPath>
     <clipPath id="subtitleReveal">
