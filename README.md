@@ -2,6 +2,10 @@
   <img width="100%" src="assets/revivor-banner.svg" alt="Revivor Runtime Self-Healing and Continuous Security Audit Framework">
 </p>
 
+<p align="center">
+  <img width="100%" src="assets/revivor-stack-badges.svg" alt="Revivor technology stack: Envoy Proxy, Proxy-Wasm, Rust Healing Agent, Moka Cache, eBPF, BPF LSM, ONNX Runtime, Tokio, Axum, Python, FastAPI, and libbpf-rs">
+</p>
+
 Revivor is an open-source Apache-2.0 project for preserving active user sessions and auditing AI agents and software drift. It is designed for startups, nonprofits, clinics, tenants' unions, and other organizations that need practical security visibility without an expensive security consultant.
 
 
