@@ -1,5 +1,5 @@
 <p align="center">
-  <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:667085,50:7b9cf3,100:b784f6&height=180&section=header&text=Revivor&fontSize=44&fontColor=ffffff&fontAlignY=45&desc=Runtime%20Self-Healing%20%26%20Continuous%20Security%20Audit%20Framework&descAlignY=65&descSize=17" alt="Revivor Runtime Security Banner">
+  <img width="100%" src="assets/revivor-banner.svg" alt="Revivor Runtime Self-Healing and Continuous Security Audit Framework">
 </p>
 
 Revivor is an open-source Apache-2.0 project for preserving active user sessions and auditing AI agents and software drift. It is designed for startups, nonprofits, clinics, tenants' unions, and other organizations that need practical security visibility without an expensive security consultant.
