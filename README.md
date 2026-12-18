@@ -11,7 +11,7 @@ Revivor is an open-source Apache-2.0 project for preserving active user sessions
 
 ## Why Revivor?
 Small organizations, clinics, tenants' unions, and growing startups face two major bottlenecks:
-1. **The Speed vs. Survival Trap:** Heavy runtime security (traditional RASP/WAFs) adds latency, while lightweight setups leave apps exposed to exploits that crash processes and drop active user sessions.
+1. **The Speed vs. Survival Trap:** Heavy runtime security (traditional RASP are intrusive requiring application code changes while adding noticeable latency. Meanwhile, WAFs inspect and block malicious traffic at the perimeter edge, leaving them completely blind to internal exploits once an attacker slips inside.) While lightweight setups leave apps exposed to exploits that crash processes and drop active user sessions.
 2. **The Security & Audit Gap:** Enterprise pen-tests and compliance reports cost more than a small team's budget, and organizations have no cheap way to verify whether third-party software, vendor updates, or AI inbox agents have silently changed behavior.
 
 **Revivor** solves both with **zero changes to your application's source code**:
