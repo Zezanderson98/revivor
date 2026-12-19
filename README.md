@@ -49,9 +49,59 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 
 
 
+# Revivor Afternoon Security & Drift Audit
+
+- **Timestamp:** 2026-12-19 21:56 UTC
+- **Target:** http://127.0.0.1:10000
+- **Audit scope:** Local HTTP behavior checks
+
+## Plain-English Results
+
+| Result | Value |
+|---|---:|
+| Active User Session Survival Rate | 100.0% |
+| Response Latency | 23.6 ms |
+| Exploits Blocked | 1 observed protection actions |
+| Silent Vendor/Agent Drift Detected | Not detected |
+
+## Revivor Live Stack Status
+
+| Component | Status |
+|---|---|
+| eBPF Kernel Sensor | Active |
+| ONNX AI Watchdog | Active (sha256:5a448e83e9c6fc23871fce43fad1539b54da57cd0ed298e9ae868a6c37dc1d46) |
+| Rust moka Session Cache | Online (Rust agent reachable) |
+| Envoy Proxy-Wasm Active Rules | Active; 1 configured: auto-ebpf-ai-quarantine |
+| Agent event feed | 444 recent event(s) observed |
+
+Protection actions during this audit: Envoy HTTP 403 = 0; quarantine reroutes = 1; new eBPF LSM denials = 0. Other probe refusals (not attributed to Revivor) = 0.
+
+## What This Means
+
+- `12/12` session-preservation probes completed successfully.
+- The target returned an HTTP 200 response during its initial reachability check.
+- Drift result: No repeated response change observed..
+
+## Scope and Limitations
+
+This audit queried the live Revivor eBPF, Rust agent, ONNX, and Envoy endpoints. Protection counts include observed Envoy 403 responses, marked quarantine reroutes, and new eBPF LSM denials during this audit. The audit still checks reachability, repeated-session behavior, response timing, suspicious-input responses, and repeated response fingerprints. It does not replace a full application assessment or production intrusion prevention system.
+
+Generated locally by Revivor.
+
+
+## Firmware & Vendor Update Integrity Check
+
+- Result: VERIFIED — Authentic Vendor File (0 Bytes Altered)
+- File: 3150A11.exe
+- File size: 4057184 bytes
+- Computed SHA-256: `f7b8650f028b27dcdf840bbc27a10342ccce6db4d5a892982fa2d7d4f881256b`
+- Expected SHA-256: `f7b8650f028b27dcdf840bbc27a10342ccce6db4d5a892982fa2d7d4f881256b`
+- Checked (UTC): 2026-12-19T21:56:17.295Z
+- Processing: local browser only; file not uploaded
 
 
 
+[revivor_audit_report(19).md](https://github.com/user-attachments/files/36599215/revivor_audit_report.19.md)
 
 ## Compliance & Regulatory Alignment: Auditor-Ready Technical Evidence
 
