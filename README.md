@@ -59,18 +59,13 @@ Small organizations, clinics, and startups rarely have the budget for annual \$1
 
 | Revivor Control / Report Artifact | Nigeria (NDPA 2023 & NDPC) | Global Standards (ISO 27001, GDPR, SOC 2, HIPAA) | Verifiable Evidence Generated |
 | :--- | :--- | :--- | :--- |
-| **Session Survival & Latency Benchmarks (`:8000` vs `:10000`)** | **NDPA Sec. 39(1)(c)–(d):** Ongoing system availability, resilience, and prompt restoration of access | **ISO 27001** (A.8.14), **GDPR** (Art. 32(1)(b)), **SOC 2** (A1.2), **HIPAA** (§ 164.308(a)(7)) | Side-by-side latency metrics and Active User Session Survival Rates under simulated exploit stress |
-| **Afternoon Chaos & Drift Audit Runs** | **NDPA Sec. 39(1)(e)–(f):** Regular testing, assessment, and evaluation of technical safeguards | **ISO 27001** (A.8.8), **GDPR** (Art. 32(1)(d)), **SOC 2** (CC4.1 / CC4.2), **HIPAA** (§ 164.308(a)(1)) | Timestamped, human-readable audit trails supporting NDPC Compliance Audit Returns (CARs) |
-| **eBPF LSM Containment (`-EPERM`) & Envoy Wasm Quarantine** | **NDPA Sec. 24(1)(f) & Sec. 39(1):** Technical measures blocking unauthorized access or execution | **ISO 27001** (A.8.20), **SOC 2** (CC6.1 / CC6.6), **HIPAA** (§ 164.312(a)(1) & (e)(1)) | Proof of active kernel syscall enforcement and zero-restart edge quarantine rules |
-| **Local ONNX Drift Watchdog (`/api/events`)** | **NDPA Sec. 39(1)(g):** Continuous monitoring against evolving operational and behavioral risks | **ISO 27001** (A.8.16), **SOC 2** (CC7.2), **HIPAA** (§ 164.312(b) Audit Controls) | Offline anomaly scores and syscall/network telemetry logs with zero external cloud exposure |
-| **Browser Web Crypto SHA-256 Integrity Checker** | **NDPA Sec. 24(2) & Part VIII:** Data/software integrity and strict local data residency | **ISO 27001** (A.8.32), **SOC 2** (CC8.1 / PI1.1), **HIPAA** (§ 164.312(c) Integrity) | Local cryptographic hash verification of vendor updates/firmware embedded directly in audit reports |
+| **Session Survival & Latency Benchmarks (`:8000` vs `:10000`)** | **NDPA Sec. 39(1)(c)–(d):** Ongoing system availability, resilience, and prompt restoration of access | **ISO 27001 (A.8.14)** Infrastructure resilience; **GDPR (Art. 32(1)(b))** Ongoing system availability; **SOC 2 (A1.2)** Service availability; **HIPAA (§ 164.308(a)(7))** Contingency & uptime controls | Side-by-side latency metrics and Active User Session Survival Rates under simulated exploit stress |
+| **Afternoon Chaos & Drift Audit Runs** | **NDPA Sec. 39(1)(e)–(f):** Regular testing, assessment, and evaluation of technical safeguards | **ISO 27001 (A.8.8)** Technical vulnerability management; **GDPR (Art. 32(1)(d))** Regular security control testing; **SOC 2 (CC4.1 / CC4.2)** Ongoing control evaluations; **HIPAA (§ 164.308(a)(1))** Risk & activity reviews | Timestamped, human-readable audit trails supporting NDPC Compliance Audit Returns (CARs) |
+| **eBPF LSM Containment (`-EPERM`) & Envoy Wasm Quarantine** | **NDPA Sec. 24(1)(f) & Sec. 39(1):** Technical measures blocking unauthorized access or execution | **ISO 27001 (A.8.20)** Network & boundary defense; **SOC 2 (CC6.1 / CC6.6)** Logical access & perimeter protection; **HIPAA (§ 164.312(a)(1) & (e)(1))** Technical access & transmission security | Proof of active kernel syscall enforcement and zero-restart edge quarantine rules |
+| **Local ONNX Drift Watchdog (`/api/events`)** | **NDPA Sec. 39(1)(g):** Continuous monitoring against evolving operational and behavioral risks | **ISO 27001 (A.8.16)** Anomalous behavior monitoring; **SOC 2 (CC7.2)** Real-time system anomaly detection; **HIPAA (§ 164.312(b))** System activity audit logging | Offline anomaly scores and syscall/network telemetry logs with zero external cloud exposure |
+| **Browser Web Crypto SHA-256 Integrity Checker** | **NDPA Sec. 24(2) & Part VIII:** Data/software integrity and strict local data residency | **ISO 27001 (A.8.32)** Controlled change management; **SOC 2 (CC8.1 / PI1.1)** Change & processing integrity; **HIPAA (§ 164.312(c))** Protection against improper alteration | Local cryptographic hash verification of vendor updates/firmware embedded directly in audit reports |
 
-> **Compliance Scope Note:** Revivor provides verifiable technical safeguards and documentary audit evidence. Organizations pair these exported reports with internal privacy governance—and, for statutory filings in Nigeria, a licensed Data Protection Compliance Organisation (DPCO)—to fulfill full regulatory compliance.
-
-
-
-
-
+> **Compliance Scope Note:** Revivor provides verifiable technical safeguards and documentary audit evidence. Organizations pair these exported reports with internal privacy governance and, for statutory filings in Nigeria, a licensed Data Protection Compliance Organisation (DPCO) to fulfill full regulatory compliance.
 
 
 
