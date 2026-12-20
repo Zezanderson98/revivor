@@ -67,7 +67,7 @@ Tested locally with [`hey`](https://github.com) (`hey -n 1000 -c 100 -m GET`) co
 <br>
 
 **Unprotected Baseline (`http://localhost:8000/dashboard`)**
-<img src="assets/benchmark-8000.png" alt="Unprotected Baseline 1000 Request Benchmark" width="100%">
+assets/assetsbenchmark-10000.png.png
 
 **Revivor-Protected Stack (`http://localhost:10000/dashboard`)**
 <img src="assets/benchmark-10000.png" alt="Revivor Protected 1000 Request Benchmark" width="100%">
