@@ -70,7 +70,7 @@ Tested locally with [`hey`](https://github.com) (`hey -n 1000 -c 100 -m GET`) co
 assets/assetsbenchmark-10000.png.png
 
 **Revivor-Protected Stack (`http://localhost:10000/dashboard`)**
-<img src="assets/benchmark-10000.png" alt="Revivor Protected 1000 Request Benchmark" width="100%">
+<img src="assets/assetsbenchmark-10000.png.png" alt="Revivor Protected 1000 Request Benchmark" width="100%">
 
 </details>
 
