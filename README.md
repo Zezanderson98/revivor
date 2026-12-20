@@ -50,6 +50,34 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 
 
 
+## Performance & Concurrency Benchmarks
+
+Tested locally with [`hey`](https://github.com) (`hey -n 1000 -c 100 -m GET`) comparing the unprotected FastAPI baseline (`:8000`) against the full Revivor-protected stack (`:10000` — Envoy + Rust Proxy-Wasm + Rust `moka` cache + Linux eBPF LSM + local ONNX):
+
+| Metric (1,000 Requests @ 100 Concurrent) | Unprotected (`:8000`) | Revivor-Protected (`:10000`) | Impact |
+| :--- | :--- | :--- | :--- |
+| **Success Rate (`HTTP 200`)** | `1,000 / 1,000` (**100%**) | `1,000 / 1,000` (**100%**) | Zero dropped connections or false blocks |
+| **Throughput** | `145.44 req/sec` | `150.26 req/sec` | **`+4.82 req/sec`** (faster total batch: `6.66s` vs `6.88s`) |
+| **Median Latency (`p50`)** | `57.8 ms` | `75.3 ms` | **`+17.5 ms`** full-stack inspection overhead |
+| **90th Percentile (`p90`)** | `308.9 ms` | `259.8 ms` | **`-49.1 ms` faster** via Envoy connection pooling |
+| **99th Percentile (`p99`)** | `5.60 s` | `5.74 s` | Within `0.14s` under single-core backend saturation |
+
+<details>
+<summary><strong>Click to view raw terminal benchmark screenshots (:8000 vs :10000)</strong></summary>
+<br>
+
+**Unprotected Baseline (`http://localhost:8000/dashboard`)**
+<img src="assets/benchmark-8000.png" alt="Unprotected Baseline 1000 Request Benchmark" width="100%">
+
+**Revivor-Protected Stack (`http://localhost:10000/dashboard`)**
+<img src="assets/benchmark-10000.png" alt="Revivor Protected 1000 Request Benchmark" width="100%">
+
+</details>
+
+
+
+
+
 
 ## Compliance & Regulatory Alignment: Auditor-Ready Technical Evidence
 
