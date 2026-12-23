@@ -1,6 +1,55 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+quarantine_pid=''
+dashboard_pid=''
+agent_pid=''
+envoy_pid=''
+cleanup_started=0
+
+cleanup() {
+  if (( cleanup_started )); then
+    return
+  fi
+  cleanup_started=1
+  trap - EXIT INT TERM HUP
+
+  local pid
+  local -a pids=()
+  for pid in "${envoy_pid}" "${agent_pid}" "${dashboard_pid}" "${quarantine_pid}"; do
+    [[ -n "$pid" ]] && pids+=("$pid")
+  done
+
+  for pid in "${pids[@]}"; do
+    if [[ "$pid" == "$agent_pid" ]]; then
+      sudo -n kill "$pid" 2>/dev/null || true
+    else
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+
+  for pid in "${pids[@]}"; do
+    for _ in {1..20}; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      printf 'Demo service %s did not stop gracefully; forcing shutdown.\n' "$pid" >&2
+      if [[ "$pid" == "$agent_pid" ]]; then
+        sudo -n kill -KILL "$pid" 2>/dev/null || true
+      else
+        kill -KILL "$pid" 2>/dev/null || true
+      fi
+    fi
+    wait "$pid" 2>/dev/null || true
+  done
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON="${PYTHON:-$ROOT_DIR/.venv/bin/python}"
 AGENT_BINARY="${REVIVOR_AGENT_BINARY:-$ROOT_DIR/rust-agent/target/release/revivor-agent}"
@@ -67,47 +116,6 @@ ensure_kernel_filesystems
 sudo -v
 "$ENVOY_BINARY" --mode validate -c envoy-wasm/envoy.yaml
 
-quarantine_pid=''
-dashboard_pid=''
-agent_pid=''
-envoy_pid=''
-cleanup() {
-  trap - EXIT INT TERM
-
-  local pid
-  local -a pids=()
-  for pid in "$envoy_pid" "$agent_pid" "$dashboard_pid" "$quarantine_pid"; do
-    [[ -n "$pid" ]] && pids+=("$pid")
-  done
-
-  for pid in "${pids[@]}"; do
-    if [[ "$pid" == "$agent_pid" ]]; then
-      sudo -n kill "$pid" 2>/dev/null || true
-    else
-      kill "$pid" 2>/dev/null || true
-    fi
-  done
-
-  for pid in "${pids[@]}"; do
-    for _ in {1..20}; do
-      kill -0 "$pid" 2>/dev/null || break
-      sleep 0.1
-    done
-    if kill -0 "$pid" 2>/dev/null; then
-      printf 'Demo service %s did not stop gracefully; forcing shutdown.\n' "$pid" >&2
-      if [[ "$pid" == "$agent_pid" ]]; then
-        sudo -n kill -KILL "$pid" 2>/dev/null || true
-      else
-        kill -KILL "$pid" 2>/dev/null || true
-      fi
-    fi
-    wait "$pid" 2>/dev/null || true
-  done
-}
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-
 wait_for_url() {
   local url="$1"
   local process_id="$2"
@@ -135,7 +143,7 @@ wait_for_url "http://127.0.0.1:8000/dashboard" "$dashboard_pid"
 
 "$PYTHON" test-kit/quarantine_server.py &
 quarantine_pid=$!
-wait_for_url "http://127.0.0.1:3001/" "$quarantine_pid"
+wait_for_url "http://127.0.0.1:3001/api/captures" "$quarantine_pid"
 
 "$ENVOY_BINARY" -c envoy-wasm/envoy.yaml &
 envoy_pid=$!

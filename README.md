@@ -154,6 +154,10 @@ The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listene
 
 The default audit target is the Revivor-protected Envoy listener at `http://127.0.0.1:10000`. Use **Unprotected baseline (:8000)** to compare direct traffic with the same FastAPI service without Envoy. The live stack banner polls the Rust agent, ONNX model, session-cache endpoint, active Envoy rules, and proxy listener; unavailable components are shown as unavailable rather than treated as protected.
 
+The dashboard also exposes **Chaos Sinkhole Captures** and a **Run Extreme Chaos Drill** action. The drill is fixed to loopback services: 50 concurrent session checks, at most 40 `/ai` requests with no more than 16 concurrent, and a harmless child-process telemetry check. It reports actual observed sinkhole and eBPF telemetry; it does not change kernel policy or force an LSM denial. Downloadable Markdown and printable HTML reports include its four-metric scorecard.
+
+The quarantine listener asynchronously delays each request by 1.5 seconds by default. Set `REVIVOR_QUARANTINE_DELAY_SECONDS` to a value from `0` to `30` before starting `run_demo.sh` to adjust the tarpit delay. Its in-memory capture endpoint is available at `http://127.0.0.1:3001/api/captures`; the dashboard reads it through the local FastAPI service. Captures contain the source path, method, truncated User-Agent, body SHA-256, and unique canary token; only the latest 500 records are retained. Audit and chaos-drill Markdown/printable HTML reports include the cumulative capture count and up to the latest 100 entries; the dashboard can also download those recent logs as JSON.
+
 ### Start the dashboard
 
 ```bash
@@ -299,6 +303,14 @@ quarantine reroute from a normal upstream response. `run_demo.sh` starts the
 upstreams before Envoy. The listener and admin interface are
 loopback-only. Do not expose the unauthenticated rules API to untrusted
 networks.
+
+The quarantine responder is an async FastAPI service. It records local request
+metadata and returns a unique canary token after its configurable, non-blocking
+delay. Capture telemetry is exposed at `/api/captures` and is held in memory
+(latest 500 records). The local chaos drill has fixed loopback destinations and
+bounded request counts; its kernel probe observes a benign child execution and
+does not inject denials or alter eBPF policy. A reported blocked-syscall count
+is based only on observed LSM telemetry.
 
 Inspect or update live rules through the agent:
 

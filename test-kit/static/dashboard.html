@@ -108,6 +108,14 @@
     .route-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
     .route-preset { background: #edf1f6; color: var(--ink); }
     .route-preset.active { background: var(--brand); color: white; }
+    .chaos-section { margin-top: 1.25rem; }
+    .capture-table-wrap { overflow-x: auto; margin-top: 0.75rem; }
+    .capture-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .capture-table th, .capture-table td { border: 1px solid var(--line); padding: 0.5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    .capture-table th { background: #f1f0fa; }
+    .capture-controls { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+    .chaos-progress { margin-top: 0.75rem; }
+    .chaos-results { margin-top: 1rem; }
     [hidden] { display: none !important; }
     @media (max-width: 680px) {
       .shell { padding-top: 1.2rem; }
@@ -190,6 +198,41 @@
       <button class="print" id="openHtml" type="button">Open Printable HTML Summary</button>
     </div>
 
+    <section class="panel chaos-section" aria-labelledby="chaos-heading">
+      <h2 id="chaos-heading">Chaos Sinkhole Captures</h2>
+      <p class="explanation">Captured requests are held locally by the quarantine listener. The drill uses fixed loopback targets and capped request counts.</p>
+      <div class="capture-controls">
+        <p><strong id="captureCount" aria-live="polite">0</strong> total capture(s)</p>
+        <button class="download" id="downloadSinkholeLogs" type="button">Download Sinkhole Logs (.json)</button>
+      </div>
+      <div class="capture-table-wrap">
+        <table class="capture-table">
+          <thead><tr><th>Timestamp</th><th>Path</th><th>Method</th><th>User-Agent</th><th>Body SHA-256</th><th>Canary Token</th></tr></thead>
+          <tbody id="captureRows"><tr><td colspan="6">Loading local capture telemetry...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel chaos-section" aria-labelledby="drill-heading">
+      <h2 id="drill-heading">Multi-Vector Adversarial Drill</h2>
+      <p class="explanation">Runs 50 local sessions, a fixed 40-request <code>/ai</code> burst (maximum 16 concurrent), and a harmless child-process telemetry check. It does not modify kernel policy or force an LSM denial.</p>
+      <button class="run" id="runChaosDrill" type="button">Run Extreme Chaos Drill</button>
+      <div class="chaos-progress" id="chaosProgress" role="status" aria-live="polite" hidden>
+        <div class="progress-label"><span id="chaosStep">Preparing drill</span><strong id="chaosProgressText">0%</strong></div>
+        <progress id="chaosProgressBar" max="100" value="0">0%</progress>
+      </div>
+      <section class="cards chaos-results" id="chaosResults" aria-label="Chaos drill scorecard" hidden>
+        <article class="card"><h2>Legitimate Session Survival Rate</h2><div class="value" id="chaosSurvival">-</div></article>
+        <article class="card"><h2>eBPF Syscalls Blocked</h2><div class="value" id="chaosBlocked">-</div><div class="explanation" id="kernelProbeStatus"></div></article>
+        <article class="card"><h2>Requests Trapped in Chaos Sinkhole</h2><div class="value" id="chaosCaptures">-</div></article>
+        <article class="card"><h2>Total Recovery Time</h2><div class="value" id="chaosRecovery">-</div></article>
+      </section>
+      <div class="actions" id="chaosReportActions" hidden>
+        <button class="download" id="downloadChaosMd" type="button">Download Chaos Compliance Report (.md)</button>
+        <button class="download-html" id="downloadChaosHtml" type="button">Download Chaos Report (HTML / Print PDF)</button>
+      </div>
+    </section>
+
     <section class="panel firmware-checker" aria-labelledby="firmware-heading">
       <h2 id="firmware-heading">Firmware &amp; Vendor Update Integrity Checker</h2>
       <p class="explanation">Check a vendor-published SHA-256 checksum or create a local baseline. The file is read and hashed in this browser; it is never uploaded.</p>
@@ -237,6 +280,7 @@
     let selectedFirmware = null;
     let firmwareVerification = null;
     let currentRunId = null;
+    let currentChaosRunId = null;
 
     async function refreshStackStatus() {
       try {
@@ -246,6 +290,60 @@
       } catch {
         renderStack(null);
       }
+    }
+
+    async function refreshChaosCaptures() {
+      const rows = document.getElementById("captureRows");
+      try {
+        const response = await fetch("/api/chaos-sinkhole/captures");
+        if (!response.ok) throw new Error("Chaos sinkhole telemetry is unavailable.");
+        const payload = await response.json();
+        document.getElementById("captureCount").textContent = String(payload.total ?? 0);
+        rows.replaceChildren();
+        const captures = Array.isArray(payload.captures) ? payload.captures : [];
+        if (captures.length === 0) {
+          const row = rows.insertRow();
+          const cell = row.insertCell();
+          cell.colSpan = 6;
+          cell.textContent = "No requests have been captured.";
+          return;
+        }
+        for (const capture of captures.slice(0, 20)) {
+          const row = rows.insertRow();
+          for (const value of [
+            capture.timestamp,
+            capture.source_path,
+            capture.method,
+            capture.user_agent,
+            capture.body_sha256,
+            capture.canary_token
+          ]) {
+            row.insertCell().textContent = value || "";
+          }
+        }
+      } catch {
+        rows.replaceChildren();
+        const row = rows.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 6;
+        cell.textContent = "Local capture telemetry is unavailable.";
+      }
+    }
+
+    async function downloadSinkholeLogs() {
+      const response = await fetch("/api/chaos-sinkhole/captures?limit=100");
+      if (!response.ok) throw new Error("Chaos sinkhole logs could not be loaded.");
+      const payload = await response.json();
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" })
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "revivor_chaos_sinkhole_captures.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function renderStack(stack) {
@@ -516,6 +614,15 @@
     }
 
     document.getElementById("refreshStack").addEventListener("click", refreshStackStatus);
+    document.getElementById("downloadSinkholeLogs").addEventListener("click", async () => {
+      try {
+        await downloadSinkholeLogs();
+      } catch (error) {
+        showError(error.message);
+      }
+    });
+    refreshChaosCaptures();
+    window.setInterval(refreshChaosCaptures, 5000);
     document.querySelectorAll(".route-preset").forEach(button => {
       button.addEventListener("click", () => {
         targetUrl.value = button.dataset.target;
@@ -550,6 +657,83 @@
         showError(error.message);
       } finally {
         runAudit.disabled = false;
+      }
+    });
+
+    async function pollChaosDrill(runId) {
+      for (;;) {
+        const response = await fetch(`/api/chaos-drill/${runId}`);
+        const status = await response.json();
+        if (!response.ok) throw new Error(status.detail || "The chaos drill status could not be read.");
+        document.getElementById("chaosProgress").hidden = false;
+        document.getElementById("chaosProgressBar").value = status.progress;
+        document.getElementById("chaosProgressText").textContent = `${status.progress}%`;
+        document.getElementById("chaosStep").textContent = status.step;
+        if (status.status === "error") throw new Error(status.error || "The chaos drill could not complete.");
+        if (status.status === "complete") {
+          const metrics = status.metrics;
+          document.getElementById("chaosResults").hidden = false;
+          document.getElementById("chaosReportActions").hidden = false;
+          document.getElementById("chaosSurvival").textContent = `${metrics.legitimate_session_survival_rate.toFixed(1)}%`;
+          document.getElementById("chaosBlocked").textContent = String(metrics.ebpf_syscalls_blocked);
+          document.getElementById("chaosCaptures").textContent = String(metrics.requests_trapped_in_chaos_sinkhole);
+          document.getElementById("chaosRecovery").textContent = `${metrics.total_recovery_time_ms.toFixed(1)} ms`;
+          document.getElementById("kernelProbeStatus").textContent =
+            `Child event observed: ${metrics.kernel_probe.event_observed ? "yes" : "no"}; LSM denial verified: ${metrics.kernel_probe.denial_verified ? "yes" : "no"}; parent alive: ${metrics.kernel_probe.parent_alive ? "yes" : "no"}.`;
+          await refreshChaosCaptures();
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+    }
+
+    document.getElementById("runChaosDrill").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      errorBox.classList.remove("visible");
+      document.getElementById("chaosResults").hidden = true;
+      document.getElementById("chaosReportActions").hidden = true;
+      button.disabled = true;
+      document.getElementById("chaosProgress").hidden = false;
+      try {
+        const response = await fetch("/api/chaos-drill", { method: "POST" });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "The chaos drill could not start.");
+        currentChaosRunId = payload.run_id;
+        await pollChaosDrill(currentChaosRunId);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    async function downloadChaosReport(format) {
+      if (!currentChaosRunId) return;
+      const response = await fetch(`/api/chaos-drill/${currentChaosRunId}/report.${format}`);
+      if (!response.ok) throw new Error("The chaos drill compliance report could not be loaded.");
+      const type = format === "md" ? "text/markdown" : "text/html;charset=utf-8";
+      const url = URL.createObjectURL(new Blob([await response.text()], { type }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `revivor_chaos_drill_report.${format}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("downloadChaosMd").addEventListener("click", async () => {
+      try {
+        await downloadChaosReport("md");
+      } catch (error) {
+        showError(error.message);
+      }
+    });
+    document.getElementById("downloadChaosHtml").addEventListener("click", async () => {
+      try {
+        await downloadChaosReport("html");
+      } catch (error) {
+        showError(error.message);
       }
     });
 
