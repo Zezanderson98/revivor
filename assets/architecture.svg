@@ -36,7 +36,7 @@
   <text x="487" y="463" text-anchor="middle" class="node-detail">Rust Proxy-Wasm Filter</text>
 
   <rect x="760" y="260" width="320" height="125" rx="18" class="node"/>
-  <text x="920" y="307" text-anchor="middle" class="node-title">Protected App</text>
+  <text x="920" y="307" text-anchor="middle" class="node-title">Target App</text>
   <text x="920" y="343" text-anchor="middle" class="node-detail">FastAPI :8000</text>
 
   <rect x="760" y="445" width="320" height="120" rx="18" class="node"/>
@@ -66,10 +66,10 @@
   <path d="M160 429H325" class="edge"/>
 
   <path d="M650 402H700V322H760" class="edge"/>
-  <text x="704" y="358" class="edge-label">Allowed Traffic</text>
+  <text x="750" y="315" text-anchor="end" class="edge-label">Allowed Traffic</text>
 
   <path d="M650 468H700V505H760" class="edge"/>
-  <text x="700" y="494" class="edge-label">Quarantined /ai</text>
+  <text x="750" y="528" text-anchor="end" class="edge-label">Quarantined /ai</text>
 
   <path d="M1080 322H1120V610H735V650" class="edge" stroke-dasharray="9 8"/>
   <text x="1075" y="590" class="edge-label">Syscalls</text>
