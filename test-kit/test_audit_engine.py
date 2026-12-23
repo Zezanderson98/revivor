@@ -1,5 +1,6 @@
+import asyncio
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -41,6 +42,22 @@ def make_stack(*, envoy_reachable: bool = True) -> dict:
 
 
 class AuditEngineTests(unittest.TestCase):
+    def test_sinkhole_report_fetch_requests_the_latest_100_captures(self) -> None:
+        payload = {"total": 123, "captures": [{"canary_token": "canary-test"}]}
+        response = Mock()
+        response.json.return_value = payload
+        client = AsyncMock()
+        client.get.return_value = response
+
+        result = asyncio.run(AuditEngine()._query_sinkhole_captures(client))
+
+        self.assertEqual(result, payload)
+        client.get.assert_awaited_once_with(
+            "http://127.0.0.1:3001/api/captures",
+            params={"limit": 100},
+            timeout=2.0,
+        )
+
     def test_new_lsm_denials_excludes_preexisting_events(self) -> None:
         engine = AuditEngine()
         before = make_stack()
@@ -118,6 +135,60 @@ class AuditEngineTests(unittest.TestCase):
         self.assertIn("No firmware file was checked in this dashboard session.", report)
         self.assertNotIn("<link", report)
         self.assertNotIn("<script", report)
+
+    def test_both_report_formats_include_live_sinkhole_captures(self) -> None:
+        engine = AuditEngine()
+        stack = engine._stack_summary(make_stack())
+        metrics = {
+            "session_survival_rate": 91.7,
+            "response_latency_ms": 4.0,
+            "exploits_blocked": 1,
+            "envoy_403_count": 1,
+            "quarantine_reroute_count": 0,
+            "ebpf_lsm_denials": 0,
+            "other_probe_refusals": 0,
+            "drift_detected": False,
+            "drift_details": [],
+            "successful_session_requests": 11,
+            "session_request_count": 12,
+            "http_status": 200,
+            "full_stack_active": False,
+            "protected_target": False,
+            "stack_status": stack,
+        }
+        captures = {
+            "total": 123,
+            "captures": [
+                {
+                    "timestamp": "2026-12-23T04:00:00+00:00",
+                    "method": "POST",
+                    "source_path": "/ai/report-probe",
+                    "user_agent": "audit | <client>",
+                    "canary_token": "canary-report-test",
+                    "body_sha256": "abc123",
+                }
+            ],
+        }
+
+        markdown = engine._markdown_report(
+            metrics, "http://127.0.0.1:10000", captures
+        )
+        html_report = engine._html_report(
+            metrics, "http://127.0.0.1:10000", captures
+        )
+
+        for expected in (
+            "Chaos Sinkhole Live Captures",
+            "POST /ai/report-probe",
+            "canary-report-test",
+            "abc123",
+        ):
+            self.assertIn(expected, markdown)
+            self.assertIn(expected, html_report)
+        self.assertIn("**Total Requests Trapped in Sinkhole:** 123", markdown)
+        self.assertIn("<strong>Total Requests Trapped in Sinkhole:</strong> 123", html_report)
+        self.assertIn("audit \\| &lt;client&gt;", markdown)
+        self.assertIn("audit | &lt;client&gt;", html_report)
 
     def test_html_report_endpoint_downloads_named_compliance_report(self) -> None:
         class ReportEngine:

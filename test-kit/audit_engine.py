@@ -13,9 +13,12 @@ from urllib.parse import urlparse, urlunsplit
 
 import httpx
 
+from sinkhole_report import html_capture_section, markdown_capture_section
+
 
 AGENT_BASE_URL = "http://127.0.0.1:8181"
 ENVOY_BASE_URL = "http://127.0.0.1:10000"
+QUARANTINE_BASE_URL = "http://127.0.0.1:3001"
 BLOCKED_STATUSES = {403, 406, 429, 502, 503}
 
 
@@ -137,6 +140,29 @@ class AuditEngine:
             stack = await self._query_stack(client)
         return self._stack_summary(stack)
 
+    async def _query_sinkhole_captures(
+        self, client: httpx.AsyncClient
+    ) -> dict | None:
+        try:
+            response = await client.get(
+                f"{QUARANTINE_BASE_URL}/api/captures",
+                params={"limit": 100},
+                timeout=2.0,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except (httpx.HTTPError, ValueError):
+            return None
+
+        if (
+            not isinstance(payload, dict)
+            or not isinstance(payload.get("captures"), list)
+            or not isinstance(payload.get("total_captured", payload.get("total")), int)
+            or isinstance(payload.get("total_captured", payload.get("total")), bool)
+        ):
+            return None
+        return payload
+
     async def _run(self, run_id: str, target_url: str) -> None:
         try:
             target_url = self._validate_target(target_url)
@@ -166,6 +192,7 @@ class AuditEngine:
                 )
                 await asyncio.sleep(0.25)
                 stack_after = await self._query_stack(client)
+                sinkhole_captures = await self._query_sinkhole_captures(client)
 
             stack_summary = self._stack_summary(stack_after)
             ebpf_lsm_denials = self._new_lsm_denials(stack_before, stack_after)
@@ -194,8 +221,8 @@ class AuditEngine:
                 "full_stack_active": full_stack_active,
                 "protected_target": protected_target,
             }
-            report_md = self._markdown_report(metrics, target_url)
-            report_html = self._html_report(metrics, target_url)
+            report_md = self._markdown_report(metrics, target_url, sinkhole_captures)
+            report_html = self._html_report(metrics, target_url, sinkhole_captures)
             with self._lock:
                 run = self._runs[run_id]
                 run["status"] = "complete"
@@ -384,7 +411,12 @@ class AuditEngine:
             "other_refusals": other_refusals,
         }
 
-    def _markdown_report(self, metrics: dict, target_url: str) -> str:
+    def _markdown_report(
+        self,
+        metrics: dict,
+        target_url: str,
+        sinkhole_captures: dict | None = None,
+    ) -> str:
         timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         drift = "Detected" if metrics["drift_detected"] else "Not detected"
         drift_details = "; ".join(metrics["drift_details"]) if metrics["drift_details"] else "No repeated response change observed."
@@ -443,10 +475,17 @@ Protection actions during this audit: Envoy HTTP 403 = {metrics["envoy_403_count
 
 {scope} The audit still checks reachability, repeated-session behavior, response timing, suspicious-input responses, and repeated response fingerprints. It does not replace a full application assessment or production intrusion prevention system.
 
+{markdown_capture_section(sinkhole_captures)}
+
 Generated locally by Revivor.
 """
 
-    def _html_report(self, metrics: dict, target_url: str) -> str:
+    def _html_report(
+        self,
+        metrics: dict,
+        target_url: str,
+        sinkhole_captures: dict | None = None,
+    ) -> str:
         timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         drift = "Detected" if metrics["drift_detected"] else "Not detected"
         drift_details = "; ".join(escape(item) for item in metrics["drift_details"]) or "No repeated response change observed."
@@ -502,6 +541,9 @@ Generated locally by Revivor.
       .print-button {{ display: none !important; }}
       h1, h2 {{ color: #17202a; }}
       h2, table, .card, .limitations {{ break-inside: avoid; }}
+      #chaos-sinkhole-live-captures table {{ break-inside: auto; }}
+      #chaos-sinkhole-live-captures thead {{ display: table-header-group; }}
+      #chaos-sinkhole-live-captures tr {{ break-inside: avoid; }}
       th, .stack-status, .firmware-badge {{ print-color-adjust: exact; -webkit-print-color-adjust: exact; }}
     }}
   </style>
@@ -532,6 +574,7 @@ Generated locally by Revivor.
     <h2>Firmware &amp; Vendor Update Integrity Check</h2>
     <p>No firmware file was checked in this dashboard session.</p>
   </section>
+  {html_capture_section(sinkhole_captures)}
   <h2>Scope and limitations</h2>
   <p class="limitations">{escape(scope)} This does not replace a full application assessment or production intrusion prevention system.</p>
   <p class="meta">Generated locally by Revivor.</p>
