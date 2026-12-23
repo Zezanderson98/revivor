@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from audit_engine import AuditEngine
 from chaos_drill import ChaosDrill
+from unified_report import generate_unified_report
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -27,6 +28,12 @@ class AuditRequest(BaseModel):
     target_url: str
 
 
+class UnifiedReportRequest(BaseModel):
+    audit_run_id: str | None = None
+    chaos_run_id: str | None = None
+    firmware_verification: dict | None = None
+
+
 @app.get("/", include_in_schema=False)
 async def index() -> HTMLResponse:
     return HTMLResponse(content=DASHBOARD_PATH.read_text(encoding="utf-8"))
@@ -39,6 +46,17 @@ async def dashboard() -> HTMLResponse:
 @app.get("/api/stack")
 async def stack_status() -> dict:
     return await engine.query_stack_status()
+
+
+@app.post("/api/unified-report")
+async def unified_report(request: UnifiedReportRequest) -> dict[str, str]:
+    audit = engine.get_status(request.audit_run_id) if request.audit_run_id else None
+    drill = (
+        chaos_drill.get_status(request.chaos_run_id) if request.chaos_run_id else None
+    )
+    return await generate_unified_report(
+        engine, audit, drill, request.firmware_verification
+    )
 
 
 @app.get("/api/chaos-sinkhole/captures")

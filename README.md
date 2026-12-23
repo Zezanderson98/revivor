@@ -156,6 +156,8 @@ The default audit target is the Revivor-protected Envoy listener at `http://127.
 
 The dashboard also exposes **Chaos Sinkhole Captures** and a **Run Extreme Chaos Drill** action. The drill is fixed to loopback services: 50 concurrent session checks, at most 40 `/ai` requests with no more than 16 concurrent, and a harmless child-process telemetry check. It reports actual observed sinkhole and eBPF telemetry; it does not change kernel policy or force an LSM denial. Downloadable Markdown and printable HTML reports include its four-metric scorecard.
 
+Use **Download Complete Full-Stack Audit Report** to compile live eBPF, Rust/moka, Envoy, ONNX, and sinkhole telemetry with the current dashboard audit, chaos-drill results, and browser-local firmware checksum verification. The report downloads as printable HTML with an optional Markdown export. Its NDPA, ISO 27001, SOC 2, and HIPAA notes are informational control mappings, not legal advice or a compliance certification.
+
 The quarantine listener asynchronously delays each request by 1.5 seconds by default. Set `REVIVOR_QUARANTINE_DELAY_SECONDS` to a value from `0` to `30` before starting `run_demo.sh` to adjust the tarpit delay. Its in-memory capture endpoint is available at `http://127.0.0.1:3001/api/captures`; the dashboard reads it through the local FastAPI service. Captures contain the source path, method, truncated User-Agent, body SHA-256, and unique canary token; only the latest 500 records are retained. Audit and chaos-drill Markdown/printable HTML reports include the cumulative capture count and up to the latest 100 entries; the dashboard can also download those recent logs as JSON.
 
 ### Start the dashboard

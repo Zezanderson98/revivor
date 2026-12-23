@@ -67,6 +67,7 @@
     .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
     .download { background: var(--brand-soft); color: #3b1767; }
     .download-html { background: #176b45; color: white; }
+    .unified-report { margin-top: 1.25rem; border: 2px solid #176b45; }
     .print { background: #edf1f6; color: var(--ink); }
     .error {
       display: none; margin-top: 1rem; border-left: 5px solid var(--danger);
@@ -197,6 +198,16 @@
       <button class="download-html" id="downloadHtml" type="button">Download Compliance Report (HTML / Print PDF)</button>
       <button class="print" id="openHtml" type="button">Open Printable HTML Summary</button>
     </div>
+
+    <section class="panel unified-report" aria-labelledby="unified-report-heading">
+      <h2 id="unified-report-heading">Complete Full-Stack Compliance Report</h2>
+      <p class="explanation">Compile current local stack telemetry, the latest audit and chaos-drill results, live sinkhole captures, and this session's browser-based firmware verification into one printable report.</p>
+      <div class="actions">
+        <button class="download-html" id="downloadUnifiedHtml" type="button">Download Complete Full-Stack Audit Report</button>
+        <button class="download" id="downloadUnifiedMarkdown" type="button">Download Unified Report (.md)</button>
+      </div>
+      <p class="scope" id="unifiedReportStatus" role="status" aria-live="polite"></p>
+    </section>
 
     <section class="panel chaos-section" aria-labelledby="chaos-heading">
       <h2 id="chaos-heading">Chaos Sinkhole Captures</h2>
@@ -344,6 +355,43 @@
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function downloadUnifiedReport(format, button) {
+      button.disabled = true;
+      const status = document.getElementById("unifiedReportStatus");
+      status.textContent = "Collecting current local telemetry and preparing the report...";
+      try {
+        const response = await fetch("/api/unified-report", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audit_run_id: currentRunId,
+            chaos_run_id: currentChaosRunId,
+            firmware_verification: firmwareVerification
+          })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "The unified report could not be generated.");
+        const report = payload[format];
+        if (typeof report !== "string") throw new Error("The requested report format is unavailable.");
+        const isHtml = format === "html";
+        const type = isHtml ? "text/html;charset=utf-8" : "text/markdown";
+        const extension = isHtml ? "html" : "md";
+        const url = URL.createObjectURL(new Blob([report], { type }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `revivor_complete_full_stack_audit.${extension}`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status.textContent = isHtml
+          ? "Printable HTML report downloaded. Open it and choose Print / Save as PDF."
+          : "Unified Markdown report downloaded.";
+      } finally {
+        button.disabled = false;
+      }
     }
 
     function renderStack(stack) {
@@ -618,6 +666,22 @@
       try {
         await downloadSinkholeLogs();
       } catch (error) {
+        showError(error.message);
+      }
+    });
+    document.getElementById("downloadUnifiedHtml").addEventListener("click", async event => {
+      try {
+        await downloadUnifiedReport("html", event.currentTarget);
+      } catch (error) {
+        document.getElementById("unifiedReportStatus").textContent = "";
+        showError(error.message);
+      }
+    });
+    document.getElementById("downloadUnifiedMarkdown").addEventListener("click", async event => {
+      try {
+        await downloadUnifiedReport("markdown", event.currentTarget);
+      } catch (error) {
+        document.getElementById("unifiedReportStatus").textContent = "";
         showError(error.message);
       }
     });
