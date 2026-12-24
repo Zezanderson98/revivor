@@ -102,6 +102,14 @@ class AuditEngineTests(unittest.TestCase):
         self.assertIn("Envoy Proxy-Wasm Active Rules", report)
         self.assertIn("sha256:test-model", report)
 
+    def test_stack_summary_reports_loopback_http_posture(self) -> None:
+        engine = AuditEngine()
+        stack = engine._stack_summary(make_stack())
+        self.assertEqual(
+            stack["transport_posture"], "HTTP loopback; mTLS planned for v0.2"
+        )
+        self.assertTrue(stack["full_stack_active"])
+
     def test_html_report_is_self_contained_and_includes_audit_evidence(self) -> None:
         engine = AuditEngine()
         metrics = {

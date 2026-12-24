@@ -21,6 +21,8 @@ class UnifiedReportTests(unittest.TestCase):
                 "session_cache_available": True,
                 "envoy_reachable": True,
                 "envoy_rule_count": 1,
+                "transport_posture": "HTTP loopback; mTLS planned for v0.2",
+                "loopback_only": True,
                 "envoy_rules": [
                     {
                         "id": "quarantine-ai",
@@ -59,6 +61,10 @@ class UnifiedReportTests(unittest.TestCase):
             },
             "baseline_latency_ms": 3.2,
             "protected_latency_ms": 4.7,
+            "baseline_latency_samples": list(range(1, 21)),
+            "protected_latency_samples": list(range(2, 22)),
+            "baseline_throughput_rps": 50.0,
+            "protected_throughput_rps": 45.0,
         }
         self.audit = {
             "id": "audit-1",
@@ -110,44 +116,57 @@ class UnifiedReportTests(unittest.TestCase):
         visible_html = unescape(html_report)
 
         for expected in (
-            "Section 1 — Full-Stack Runtime Health & Session Resilience",
-            "Linux eBPF LSM",
-            "Observed -EPERM denials: 3",
-            "Ring buffer events: 40",
-            "Rust + moka Healing Agent",
-            "Active User Session Survival Rate",
-            "Envoy + Proxy-Wasm Edge",
-            "Baseline :8000 latency",
-            "Protected :10000 latency",
-            "Local ONNX Engine",
-            "sha256:model-version",
-            "0.91",
-            "Section 2 — Multi-Vector 4-Wave Adversarial Drill Scorecard",
-            "37 marked quarantine responses",
-            "Section 3 — Live Chaos Sinkhole (:3001) Threat Captures",
-            "Total cumulative probes trapped",
-            "POST /ai/captured",
-            "canary-123",
+            "Document Control",
+            "Control Effectiveness Matrix",
+            "NDPA 2023",
+            "ISO/IEC 27001:2022",
+            "SOC 2 TSC",
+            "HIPAA Security Rule",
+            "p50",
+            "p90",
+            "p95",
+            "p99",
+            "Canary Token",
             "payload-sha256",
-            "Section 4 — Web Crypto Firmware & Update Integrity Verification",
-            "firmware.bin",
-            "expected-sha256",
-            "Section 5 — Regulatory Alignment Summary",
-            "Nigeria NDPA 2023",
-            "ISO 27001",
-            "SOC 2",
-            "HIPAA",
+            "Report ID",
+            "Evidence Reference",
+            "HTTP loopback only; transport encryption and mTLS planned for v0.2",
+            "p50: 10.00 ms",
+            "p90: 18.00 ms",
+            "p95: 19.00 ms",
+            "p99: 20.00 ms",
         ):
             self.assertIn(expected, markdown)
-            self.assertIn(expected, visible_html)
 
-        self.assertIn("**Total cumulative probes trapped:** 120", markdown)
-        self.assertIn(
-            "<strong>Total cumulative probes trapped:</strong> 120", html_report
-        )
-        self.assertIn("Print / Save as PDF", html_report)
-        self.assertIn("thead{display:table-header-group}", html_report)
-        self.assertIn("tr{break-inside:avoid;page-break-inside:avoid}", html_report)
+        for expected in (
+            "HTTP Loopback — TLS/mTLS Planned for v0.2",
+            "Local Only — Not Encrypted",
+            "The Building's Security Guard",
+            "The Safe Room for Visitors",
+            "The Smart Front Door",
+            "The Decoy Room",
+            "The Offline Watchdog",
+            "The Tamper-Proof Seal",
+            "What Went Well",
+            "Recommended Next Steps",
+            "Today's Results, in Simple Words",
+            "Private service links",
+            "Normal service page wait",
+            "Protected front-door page wait",
+            "Update file seal",
+            "Print / Save as PDF",
+            "HTTP does not hide messages",
+            "TLS and mTLS are planned for v0.2",
+            "@media print",
+        ):
+            self.assertIn(expected, visible_html)
+        self.assertNotIn("HTTPS / mTLS Active", visible_html)
+        self.assertNotIn("digital identity cards on its private links", visible_html)
+        self.assertIn("POST /ai/captured", markdown)
+        self.assertIn("canary-123", markdown)
+        self.assertIn("firmware.bin", markdown)
+        self.assertIn("expected-sha256", markdown)
+        self.assertIn("A file's digital fingerprint", visible_html)
 
     def test_unified_report_endpoint_uses_latest_browser_run_ids(self) -> None:
         audit = {"id": "audit-1", "status": "complete"}
@@ -182,6 +201,7 @@ class UnifiedReportTests(unittest.TestCase):
             response = client.get("/dashboard")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(
-            "Download Complete Full-Stack Audit Report", response.text
-        )
+        self.assertIn("Complete Full-Stack Audit Report", response.text)
+        self.assertIn("Download Technical Report (.md)", response.text)
+        self.assertIn("Download / Print Plain-English PDF", response.text)
+        self.assertIn("Print Live Dashboard", response.text)

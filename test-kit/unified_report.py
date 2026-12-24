@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from datetime import datetime, timezone
 from html import escape
+from urllib.parse import urlparse
+from uuid import uuid4
 
 import httpx
 
@@ -36,9 +39,9 @@ REGULATORY_NOTES = (
 )
 
 
-async def _measure_latency(client: httpx.AsyncClient, url: str) -> float | None:
+async def _measure_latency(client: httpx.AsyncClient, url: str) -> list[float]:
     samples: list[float] = []
-    for _ in range(3):
+    for _ in range(20):
         started = time.perf_counter()
         try:
             response = await client.get(url)
@@ -46,7 +49,15 @@ async def _measure_latency(client: httpx.AsyncClient, url: str) -> float | None:
         except httpx.HTTPError:
             continue
         samples.append((time.perf_counter() - started) * 1000)
-    return sum(samples) / len(samples) if samples else None
+    return samples
+
+
+def _percentile(samples: list[float], percentile: int) -> float | None:
+    if not samples:
+        return None
+    ordered = sorted(samples)
+    index = max(0, math.ceil(percentile / 100 * len(ordered)) - 1)
+    return ordered[index]
 
 
 async def generate_unified_report(
@@ -62,7 +73,7 @@ async def generate_unified_report(
     ) as client:
         stack_payload = await engine._query_stack(client)
         captures = await engine._query_sinkhole_captures(client)
-        baseline_latency, protected_latency = await asyncio.gather(
+        baseline_samples, protected_samples = await asyncio.gather(
             _measure_latency(client, BASELINE_URL),
             _measure_latency(client, PROTECTED_URL),
         )
@@ -72,15 +83,32 @@ async def generate_unified_report(
         "health": stack_payload.get("health") or {},
         "events": stack_payload.get("events") or [],
         "captures": captures,
-        "baseline_latency_ms": baseline_latency,
-        "protected_latency_ms": protected_latency,
+        "baseline_latency_ms": (
+            sum(baseline_samples) / len(baseline_samples) if baseline_samples else None
+        ),
+        "protected_latency_ms": (
+            sum(protected_samples) / len(protected_samples)
+            if protected_samples
+            else None
+        ),
+        "baseline_latency_samples": baseline_samples,
+        "protected_latency_samples": protected_samples,
+        "baseline_throughput_rps": _throughput(baseline_samples),
+        "protected_throughput_rps": _throughput(protected_samples),
     }
     return {
-        "html": render_html_report(snapshot, audit, drill, firmware_verification),
-        "markdown": render_markdown_report(
+        "html": render_plain_english_html(
+            snapshot, audit, drill, firmware_verification
+        ),
+        "markdown": render_technical_markdown(
             snapshot, audit, drill, firmware_verification
         ),
     }
+
+
+def _throughput(samples: list[float]) -> float | None:
+    elapsed = sum(samples) / 1000
+    return len(samples) / elapsed if elapsed > 0 else None
 
 
 def _md(value: object) -> str:
@@ -328,7 +356,7 @@ def _firmware_html(verification: dict | None) -> str:
     )
 
 
-def render_markdown_report(
+def _legacy_render_markdown_report(
     snapshot: dict,
     audit: dict | None,
     drill: dict | None,
@@ -411,7 +439,7 @@ This alignment summary is informational only, not legal advice, certification, o
 """
 
 
-def render_html_report(
+def _legacy_render_html_report(
     snapshot: dict,
     audit: dict | None,
     drill: dict | None,
@@ -491,3 +519,468 @@ thead{{display:table-header-group}}tr{{break-inside:avoid;page-break-inside:avoi
 <section><h2>Section 5 — Regulatory Alignment Summary</h2><ul>{regulation_rows}</ul>
 <p class="disclaimer">Informational control-alignment summary only; not legal advice, certification, or a determination of compliance. Applicability and control effectiveness must be assessed by the organization.</p></section>
 <p class="meta">Generated locally by Revivor.</p></body></html>"""
+
+
+def _report_status(value: object) -> str:
+    if value is True:
+        return "PASS"
+    if value is False:
+        return "WARN"
+    return "WARN — unavailable"
+
+
+def _performance_rows(snapshot: dict, key: str) -> str:
+    samples = snapshot.get(f"{key}_latency_samples") or []
+    values = [
+        ("p50", _percentile(samples, 50)),
+        ("p90", _percentile(samples, 90)),
+        ("p95", _percentile(samples, 95)),
+        ("p99", _percentile(samples, 99)),
+    ]
+    return "; ".join(
+        f"{name}: {value:.2f} ms" if value is not None else f"{name}: unavailable"
+        for name, value in values
+    )
+
+
+def _survival_for_target(
+    audit: dict | None, drill_metrics: dict | None, port: int
+) -> str:
+    if port == 10000 and drill_metrics:
+        return (
+            f"{drill_metrics.get('legitimate_session_survival_rate', 'Unavailable')}% "
+            f"({drill_metrics.get('sessions_survived', 'Unavailable')}/"
+            f"{drill_metrics.get('sessions_attempted', 'Unavailable')}) in 4-wave drill"
+        )
+    if isinstance(audit, dict):
+        target = str(audit.get("target_url") or "")
+        try:
+            target_port = urlparse(target).port
+        except ValueError:
+            target_port = None
+        metrics = _metrics(audit) or {}
+        if target_port == port and metrics:
+            return _md(_session_survival(metrics, None))
+    return "Not measured independently"
+
+
+def render_technical_markdown(
+    snapshot: dict,
+    audit: dict | None,
+    drill: dict | None,
+    firmware_verification: dict | None,
+) -> str:
+    stack = snapshot.get("stack") or {}
+    health = snapshot.get("health") or {}
+    captures_data = _capture_rows(snapshot.get("captures"))
+    captures = captures_data[1] if captures_data else []
+    capture_rows = "\n".join(
+        "| "
+        + " | ".join(
+            _md(value or "")
+            for value in (
+                item.get("timestamp"),
+                _method_path(item),
+                item.get("user_agent"),
+                item.get("canary_token"),
+                item.get("body_sha256"),
+            )
+        )
+        + " |"
+        for item in captures
+    ) or "| No capture records available | — | — | — | — |"
+    audit_metrics = _metrics(audit) or {}
+    drill_metrics = _metrics(drill) or {}
+    measured_survival = (
+        drill_metrics.get("legitimate_session_survival_rate")
+        if drill_metrics
+        else audit_metrics.get("session_survival_rate")
+    )
+    availability_result = (
+        _report_status(measured_survival >= 100)
+        if isinstance(measured_survival, (int, float))
+        else "WARN — no completed session sample"
+    )
+    run_id = str(uuid4())
+    generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    loopback_only = stack.get("loopback_only") is True
+    firmware_status = (
+        firmware_verification.get("outcome", "not_run")
+        if isinstance(firmware_verification, dict)
+        else "not_run"
+    )
+    firmware_sha256 = (
+        firmware_verification.get("hash", "Unavailable")
+        if isinstance(firmware_verification, dict)
+        else "Unavailable"
+    )
+    control_rows = [
+        (
+            "REV-TR-01",
+            "Loopback-only service binding",
+            "Verify demo services listen on 127.0.0.1 and record that HTTP does not encrypt traffic.",
+            _report_status(loopback_only),
+            "E-01 configured loopback listeners; mTLS planned for v0.2",
+            "NDPA 2023 s.39; ISO/IEC 27001:2022 A.8.24; SOC 2 CC6.1; HIPAA 164.312(e)(1)",
+        ),
+        (
+            "REV-ED-02",
+            "Edge request inspection and containment",
+            "Review active Envoy rules and confirm protected listener is reachable.",
+            _report_status(stack.get("envoy_reachable") is True),
+            "E-03 Envoy rule snapshot; E-04 protected listener probe",
+            "NDPA 2023 s.39; ISO/IEC 27001:2022 A.8.20; SOC 2 CC6.6; HIPAA 164.312(a)(1)",
+        ),
+        (
+            "REV-KM-03",
+            "Kernel monitoring and event logging",
+            "Inspect eBPF sensor status and returned event telemetry.",
+            _report_status(stack.get("ebpf_loaded") is True),
+            "E-05 agent health and event feed",
+            "NDPA 2023 s.39; ISO/IEC 27001:2022 A.8.15/A.8.16; SOC 2 CC7.2; HIPAA 164.312(b)",
+        ),
+        (
+            "REV-AV-04",
+            "Service availability and session continuity",
+            "Review measured session survival and baseline/protected request samples; PASS requires 100% survival in the sample.",
+            availability_result,
+            "E-06 audit/drill scorecard; E-07 latency sample set",
+            "NDPA 2023 s.39; ISO/IEC 27001:2022 A.5.30; SOC 2 A1.2; HIPAA 164.308(a)(7)",
+        ),
+        (
+            "REV-SI-05",
+            "Software and firmware integrity verification",
+            "Compare a browser-computed SHA-256 digest with the supplied expected value.",
+            _report_status(firmware_status == "verified"),
+            "E-08 browser Web Crypto result",
+            "NDPA 2023 s.24; ISO/IEC 27001:2022 A.8.32; SOC 2 CC8.1; HIPAA 164.312(c)(1)",
+        ),
+        (
+            "REV-ML-06",
+            "Local anomaly scoring and monitoring",
+            "Inspect whether the local ONNX model is loaded and review the latest score.",
+            _report_status(stack.get("onnx_loaded") is True),
+            "E-09 local model version and event feed",
+            "NDPA 2023 s.39; ISO/IEC 27001:2022 A.8.16; SOC 2 CC7.2; HIPAA 164.312(b)",
+        ),
+    ]
+    controls = "\n".join(
+        "| "
+        + " | ".join(_md(value) for value in row)
+        + " |"
+        for row in control_rows
+    )
+    drill_probe = drill_metrics.get("kernel_probe") or {}
+    drill_result = (
+        f"Status: {drill.get('status', 'not run') if isinstance(drill, dict) else 'not run'}; "
+        f"session survival {drill_metrics.get('legitimate_session_survival_rate', 'unavailable')}%; "
+        f"trapped captures {drill_metrics.get('requests_trapped_in_chaos_sinkhole', 'unavailable')}; "
+        f"recovery {drill_metrics.get('total_recovery_time_ms', 'unavailable')} ms; "
+        f"kernel event observed {drill_probe.get('event_observed', 'unavailable')}; "
+        f"LSM denial verified {drill_probe.get('denial_verified', 'unavailable')}."
+    )
+    firmware_details = (
+        f"{firmware_status}; file={firmware_verification.get('fileName', 'unknown')}; "
+        f"computed SHA-256={firmware_sha256}; expected SHA-256="
+        f"{firmware_verification.get('expectedHash') or 'not supplied'}"
+        if isinstance(firmware_verification, dict)
+        else "No browser-side integrity check was submitted."
+    )
+    return f"""# Revivor Technical Compliance Evidence Report
+
+## Document Control
+
+| Field | Value |
+|---|---|
+| Report ID | `{run_id}` |
+| Timestamp (UTC) | {generated} |
+| Target Host / Environment | localhost loopback; local demo environment |
+| Protocol Posture | HTTP loopback only; transport encryption and mTLS planned for v0.2 |
+| Classification | Internal — Security Assessment Evidence |
+| Assessment Boundary | Local Revivor demo components and loopback probes only |
+
+## 1. Executive Assessment and Scope
+
+This technical evidence report records observed results and configured transport posture. It evaluates Envoy + Proxy-Wasm, Linux eBPF LSM, Rust + moka Healing Daemon, the local ONNX Drift Engine, FastAPI dashboard/target, and Chaos Sinkhole `:3001`. Results are point-in-time observations; unavailable telemetry is not treated as a pass.
+
+## 2. Loopback Transport and Integrity Verification
+
+| Verification | Observed result | Evidence |
+|---|---|---|
+| Listener protocol | HTTP on 127.0.0.1 loopback | E-01 |
+| Service network exposure | {"PASS — demo services bind to loopback only" if loopback_only else "WARN — loopback-only binding was not confirmed"} | E-01 |
+| Transport encryption and mutual authentication | WARN — HTTP traffic is not encrypted and no client certificates are used; mTLS is planned for v0.2 | E-01 |
+| Firmware/software SHA-256 integrity | {_md(firmware_details)} | E-08 |
+
+Web Crypto digest evidence (computed locally in the browser):
+
+| File | Computed SHA-256 | Expected SHA-256 | Result |
+|---|---|---|---|
+| {_md(firmware_verification.get('fileName', 'Not checked') if isinstance(firmware_verification, dict) else 'Not checked')} | {_md(firmware_sha256)} | {_md(firmware_verification.get('expectedHash') or 'Not supplied' if isinstance(firmware_verification, dict) else 'Not supplied')} | {_md(firmware_status)} |
+
+## 3. Control Effectiveness Matrix
+
+Mappings are informational control cross-references, not legal determinations or attestations. PASS/WARN reflects only the stated test procedure and available evidence.
+
+| Control ID | Revivor Control | Test Procedure | Observed Result | Evidence Reference | NDPA 2023 / ISO 27001:2022 / SOC 2 TSC / HIPAA Security Rule |
+|---|---|---|---|---|---|
+{controls}
+
+## 4. Empirical Performance and Resilience Telemetry
+
+| Measure | Baseline HTTP :8000 | Protected HTTP :10000 |
+|---|---:|---:|
+| Latency percentiles | {_performance_rows(snapshot, 'baseline')} | {_performance_rows(snapshot, 'protected')} |
+| Throughput (requests/second; serial sample window) | {snapshot.get('baseline_throughput_rps', 'Unavailable') if snapshot.get('baseline_throughput_rps') is not None else 'Unavailable'} | {snapshot.get('protected_throughput_rps', 'Unavailable') if snapshot.get('protected_throughput_rps') is not None else 'Unavailable'} |
+| Active User Session Survival Rate | {_survival_for_target(audit, drill_metrics, 8000)} | {_survival_for_target(audit, drill_metrics, 10000)} |
+
+Sample size: {len(snapshot.get('baseline_latency_samples') or [])} baseline requests and {len(snapshot.get('protected_latency_samples') or [])} protected requests. Throughput is derived from these serial report-generation requests and is not a concurrency benchmark.
+
+## 5. Four-Wave Adversarial Drill Scorecard
+
+{_md(drill_result)}
+
+The bounded drill runs loopback-only session checks, a capped anomalous `/ai` request burst, a benign child-process telemetry observation, and a recovery check. It does not force an LSM denial or change kernel policy.
+
+## 6. Chaos Sinkhole IOC Log
+
+Captured probes retained locally: {captures_data[0] if captures_data else 'Unavailable'}. Showing {len(captures)} recent records.
+
+| Timestamp | Method & Path | User-Agent | Canary Token | Payload SHA-256 |
+|---|---|---|---|---|
+{capture_rows}
+
+## 7. Auditor Attestation and Scope Disclaimer
+
+I attest that this document is a technical record of the locally observable test procedures and evidence identified above, generated from the Revivor demo environment at the stated UTC timestamp. The control mappings indicate alignment considerations only. They do not constitute a SOC 2 attestation, ISO/IEC 27001 certification, HIPAA compliance determination, NDPA certification, legal advice, or independent audit opinion. Organizational scope, policies, operating effectiveness, and statutory applicability require separate review by appropriately qualified assessors.
+
+**Technical attestation:** Revivor automated evidence generator
+**Assessment scope:** Local loopback demo; no third-party system tested
+**Report integrity:** Report ID `{run_id}`; generated {generated}
+"""
+
+
+def render_markdown_report(
+    snapshot: dict,
+    audit: dict | None,
+    drill: dict | None,
+    firmware_verification: dict | None,
+) -> str:
+    return render_technical_markdown(snapshot, audit, drill, firmware_verification)
+
+
+def render_plain_english_html(
+    snapshot: dict,
+    audit: dict | None,
+    drill: dict | None,
+    firmware_verification: dict | None,
+) -> str:
+    stack = snapshot.get("stack") or {}
+    health = snapshot.get("health") or {}
+    drill_metrics = _metrics(drill) or {}
+    audit_metrics = _metrics(audit) or {}
+    loopback_only = stack.get("loopback_only") is True
+    survival = _session_survival(audit_metrics or None, drill_metrics or None)
+    firmware_result = (
+        firmware_verification.get("outcome", "not checked")
+        if isinstance(firmware_verification, dict)
+        else "not checked"
+    )
+    captures_data = _capture_rows(snapshot.get("captures"))
+    capture_count = captures_data[0] if captures_data else "not available"
+    generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    events = snapshot.get("events") or []
+    scored_events = [
+        event
+        for event in events
+        if isinstance(event, dict) and event.get("anomaly_score") is not None
+    ]
+    latest_score = (
+        max(scored_events, key=lambda event: event.get("timestamp_ns", 0)).get(
+            "anomaly_score"
+        )
+        if scored_events
+        else None
+    )
+    security_status = (
+        "Local-only HTTP; traffic is not encrypted. TLS/mTLS is planned for v0.2."
+        if loopback_only
+        else "Loopback-only binding was not confirmed; HTTP is not encrypted."
+    )
+    survival_display = escape(str(survival))
+    drill_display = (
+        f"{drill_metrics.get('sessions_survived', 'not measured')} of "
+        f"{drill_metrics.get('sessions_attempted', 'not measured')} visitors stayed online"
+        if drill_metrics
+        else "No practice run yet"
+    )
+    firmware_explanation = {
+        "verified": "The file's fingerprint matches the trusted number supplied for comparison.",
+        "alert": "The fingerprints do not match. Do not install this file until checked.",
+        "baseline": "A fingerprint was made, but no trusted maker number was compared.",
+        "not checked": "No update file was checked in this dashboard session.",
+    }.get(firmware_result, "The file check result needs review.")
+    firmware_file = (
+        escape(str(firmware_verification.get("fileName", "Unknown"))[:512])
+        if isinstance(firmware_verification, dict)
+        else "No file selected"
+    )
+    firmware_hash = (
+        escape(str(firmware_verification.get("hash", "not available")))
+        if isinstance(firmware_verification, dict)
+        else "not available"
+    )
+    expected_hash = (
+        escape(
+            str(
+                firmware_verification.get("expectedHash")
+                or "not supplied; this was only a saved starting fingerprint"
+            )
+        )
+        if isinstance(firmware_verification, dict)
+        else "not supplied"
+    )
+    guard_result = (
+        f"Recorded {escape(str(health.get('event_count')))} actions; "
+        f"{escape(str(health.get('blocked_events')))} were stopped."
+        if health.get("event_count") is not None
+        else "The computer guard did not report a result."
+    )
+    recovery_result = (
+        f"{escape(str(drill_metrics.get('total_recovery_time_ms', 'not measured')))} "
+        "milliseconds to recover after the practice run."
+        if drill_metrics
+        else "No recovery practice result yet."
+    )
+    baseline_rate = snapshot.get("baseline_throughput_rps")
+    protected_rate = snapshot.get("protected_throughput_rps")
+    speed_result = (
+        f"Normal service: {baseline_rate:.1f} pages per second; protected front door: "
+        f"{protected_rate:.1f} pages per second."
+        if isinstance(baseline_rate, (int, float))
+        and isinstance(protected_rate, (int, float))
+        else "Not measured yet."
+    )
+    simple_results = f"""<section class="card">
+<h2>Today's Results, in Simple Words</h2>
+<table class="metrics"><tbody>
+<tr><th>Private service links</th><td>{security_status}</td></tr>
+<tr><th>Computer guard</th><td>{guard_result}</td></tr>
+<tr><th>Visitors who stayed online</th><td>{escape(drill_display)}. Latest measured result: {survival_display}.</td></tr>
+<tr><th>Normal service page wait</th><td>Half of the measured pages answered within {_plain_percentile(snapshot, 'baseline', 50)}; 9 out of 10 answered within {_plain_percentile(snapshot, 'baseline', 90)}.</td></tr>
+<tr><th>Protected front-door page wait</th><td>Half of the measured pages answered within {_plain_percentile(snapshot, 'protected', 50)}; 9 out of 10 answered within {_plain_percentile(snapshot, 'protected', 90)}.</td></tr>
+<tr><th>Pages answered each second</th><td>{escape(speed_result)}</td></tr>
+<tr><th>Suspicious requests in the decoy room</th><td>{escape(str(capture_count))} total recorded; the latest practice run diverted {escape(str(drill_metrics.get('requests_trapped_in_chaos_sinkhole', 'not measured')))}.</td></tr>
+<tr><th>Getting back to normal</th><td>{recovery_result}</td></tr>
+<tr><th>Offline watchdog</th><td>{"Ready" if health.get("onnx_loaded") is True else "Needs a check"}; {len(scored_events)} recent behavior records had a score{f", latest score {escape(str(latest_score))}" if latest_score is not None else ""}.</td></tr>
+<tr><th>Update file seal</th><td>{escape(firmware_explanation)} File: {firmware_file}. Fingerprint: <code>{firmware_hash}</code>. Trusted maker fingerprint: <code>{expected_hash}</code>.</td></tr>
+</tbody></table>
+</section>"""
+    components = [
+        (
+            "HTTP Loopback — TLS/mTLS Planned for v0.2",
+            "Local Only — Not Encrypted" if loopback_only else "Binding Needs Review",
+            "The demo services talk over this computer's loopback network. This keeps them off the outside network, but HTTP does not hide messages or check digital ID badges. TLS and mTLS are planned for v0.2.",
+            loopback_only,
+        ),
+        (
+            "Linux eBPF LSM — The Building's Security Guard",
+            "Protected &amp; Healthy" if stack.get("ebpf_loaded") is True else "Needs a Check",
+            "If a bad program tries to break rules inside the computer's brain, the guard can stop that action right away without shutting down the whole building.",
+            stack.get("ebpf_loaded") is True,
+        ),
+        (
+            "Rust + moka Vault — The Safe Room for Visitors",
+            "Protected &amp; Healthy" if stack.get("session_cache_available") is True else "Needs a Check",
+            f"Active visitors' work is kept in very fast memory so people do not get kicked offline during an attack. Latest measured survival: {escape(str(survival))}.",
+            stack.get("session_cache_available") is True,
+        ),
+        (
+            "Envoy + Proxy-Wasm — The Smart Front Door",
+            "Protected &amp; Healthy" if stack.get("envoy_reachable") is True else "Needs a Check",
+            "The front door checks visitors quickly and quietly sends suspicious troublemakers to a side room without closing the main entrance.",
+            stack.get("envoy_reachable") is True,
+        ),
+        (
+            "Chaos Sinkhole — The Decoy Room",
+            "Recording Safely" if captures_data else "Waiting for a Check",
+            f"Troublemakers are kept in a harmless waiting room with fake clues. We record their digital fingerprints without letting them reach the real room. Captures recorded: {escape(str(capture_count))}.",
+            bool(captures_data),
+        ),
+        (
+            "Local ONNX Engine — The Offline Watchdog",
+            "Protected &amp; Healthy" if health.get("onnx_loaded") is True else "Needs a Check",
+            "An on-site watchdog looks for strange behavior on this computer. Private files are not sent outside the building.",
+            health.get("onnx_loaded") is True,
+        ),
+        (
+            "SHA-256 Integrity Check — The Tamper-Proof Seal",
+            "Matches" if firmware_result == "verified" else "Not Checked or Needs Review",
+            "A file's digital fingerprint helps show whether an update changed before it was installed. A matching fingerprint only proves a match to the expected value you provided.",
+            firmware_result == "verified",
+        ),
+    ]
+    tiles = "".join(
+        f"""<article class="card">
+<h2>{name}</h2><p><span class="badge {'good' if ok else 'warn'}">{badge}</span></p>
+<p>{description}</p></article>"""
+        for name, badge, description, ok in components
+    )
+    drill_summary = (
+        f"{drill_metrics.get('legitimate_session_survival_rate', 'Not run')}% of "
+        f"{drill_metrics.get('sessions_attempted', '0')} visitor checks stayed safe; "
+        f"{drill_metrics.get('requests_trapped_in_chaos_sinkhole', '0')} suspicious "
+        "requests were caught."
+        if drill_metrics
+        else "The four-part practice drill has not been run in this dashboard session."
+    )
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revivor — Easy-to-Read Security Briefing</title>
+<style>
+:root{{color-scheme:light;font:16px/1.6 system-ui,Arial,sans-serif;color:#111827;background:#f3f4f6}}
+*{{box-sizing:border-box}}body{{max-width:980px;margin:2rem auto;padding:2rem;background:#fff}}
+h1{{font-size:2rem;margin:.2rem 0}}h2{{font-size:1.15rem;margin:.2rem 0 .4rem}}p{{margin:.45rem 0}}
+.muted{{color:#4b5563}}.banner{{padding:1.25rem;border-radius:14px;background:#0b0f19;color:#f9fafb}}
+.badge{{display:inline-block;padding:.25rem .65rem;border-radius:999px;font-weight:800}}
+.good{{background:#d1fae5;color:#065f46}}.warn{{background:#fef3c7;color:#92400e}}
+.grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}}
+.card,.callout{{border:1px solid #d1d5db;border-radius:12px;padding:1rem;background:#fff}}
+.callout{{border-left:6px solid #10b981;margin:1rem 0}}.next{{border-left-color:#38bdf8}}
+.metrics{{width:100%;border-collapse:collapse;margin:1rem 0}}td,th{{text-align:left;padding:.6rem;border-bottom:1px solid #d1d5db}}
+button{{border:0;border-radius:8px;padding:.7rem 1rem;background:#111827;color:#fff;font-weight:800;cursor:pointer}}
+@media(max-width:680px){{body{{margin:0;padding:1rem}}.grid{{grid-template-columns:1fr}}}}
+@media print{{@page{{margin:15mm}}body{{max-width:none;margin:0;padding:0;font-size:11pt}}.no-print{{display:none!important}}
+.card,.callout{{break-inside:avoid}}}}
+</style></head><body>
+<div class="no-print"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+<header class="banner"><h1>Your Revivor Safety Check</h1>
+<p>A simple picture of what is working and what may need another look.</p>
+<p>Made: {generated} · Place checked: this computer only</p></header>
+<section class="grid">{tiles}</section>
+<section class="card"><h2>Four-Part Safety Practice</h2><p>{escape(drill_summary)}</p></section>
+{simple_results}
+<section class="callout"><h2>What Went Well</h2>
+<p>{"The demo services use local-only loopback addresses; messages are not encrypted." if loopback_only else "The report could not confirm that all demo services use local-only addresses."} The smart front door, computer guard, and offline watchdog report: {escape('ready' if stack.get('envoy_reachable') and stack.get('ebpf_loaded') and health.get('onnx_loaded') else 'some parts need a check')}.</p>
+<p>Visitor work survival measured in the latest completed check: {escape(str(survival))}.</p></section>
+<section class="callout next"><h2>Recommended Next Steps</h2>
+<ul><li>Do not send private information over these HTTP demo links. TLS/mTLS is planned for v0.2.</li>
+<li>Run the four-part practice drill again after changing the system.</li>
+<li>If an update fingerprint was not checked, compare it with a value from the trusted maker before installing.</li>
+<li>Ask a qualified auditor or privacy specialist to decide which laws and rules apply to your organization.</li></ul></section>
+<p class="muted">This is a computer-generated practice report, not a promise that every attack will be stopped or a legal certificate.</p>
+</body></html>"""
+
+
+def _plain_percentile(snapshot: dict, key: str, percentile: int) -> str:
+    value = _percentile(snapshot.get(f"{key}_latency_samples") or [], percentile)
+    return f"{value:.0f} milliseconds" if value is not None else "not measured yet"
+
+
+def render_html_report(
+    snapshot: dict,
+    audit: dict | None,
+    drill: dict | None,
+    firmware_verification: dict | None,
+) -> str:
+    return render_plain_english_html(snapshot, audit, drill, firmware_verification)

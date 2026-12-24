@@ -37,6 +37,15 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 
 ![Revivor Live Audit Dashboard](assets/dashboard-audit.png)
 
+The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. The local demo services use loopback HTTP on ports `8000`, `10000`, `8181`, and `3001`; HTTP is not encrypted, and TLS/mTLS is planned for v0.2. It compares the direct FastAPI baseline (`:8000`) with the Envoy-protected listener (`:10000`), measuring response latency and active-session survival under simulated probe pressure. It also provides:
+
+- A one-click, bounded four-wave drill: 50 concurrent legitimate sessions, a capped anomalous `/ai` burst, and a benign kernel telemetry check.
+- An Envoy Proxy-Wasm quarantine sinkhole on `:3001` with an async tarpit, unique canary tokens, and SHA-256 request fingerprints.
+- A local-only Web Crypto SHA-256 verifier for firmware and software update files; files are never uploaded.
+- Two distinct full-stack exports: **Auditor-Grade Technical Report (.md)** with document control, control matrix, accurate loopback HTTP transport status, performance telemetry, and sinkhole IOCs; and a **plain-English printable report** with simple component explanations and Print / Save as PDF.
+- An enterprise SOC dashboard with a loopback HTTP / TLS-mTLS-planned status badge, four-stack health cards, drill scorecard, sinkhole capture table, Web Crypto verifier, and a bottom action bar for technical/plain-English export and dashboard printing.
+
+The report includes informational mapping notes for Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA. It is not a compliance certification or legal determination.
 
 
 
@@ -127,11 +136,19 @@ After completing the Phase 1-3 build prerequisites, run the integrated local sta
 ./run_demo.sh
 ```
 
-The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy, checks ports and mount state, waits for each service, and stops the processes it started when interrupted.
+The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over loopback HTTP, checks ports and mount state, waits for each service, and stops the processes it started when interrupted. Do not send sensitive information over these unencrypted demo endpoints. TLS/mTLS is planned for v0.2.
 
 ## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
-The Phase 1 test kit is dependency-light and runs entirely on the local machine. It checks a loopback or private-network target, measures response latency, performs concurrent session-preservation probes, fingerprints response behavior, and exports reports as both Markdown and a styled, printable HTML report that can be saved as PDF.
+The Phase 1 test kit is dependency-light and runs locally. Its baseline (`:8000`) and protected (`:10000`) presets measure response latency and active-session survival; run an audit against each to compare overhead and behavior under simulated probe pressure. The dashboard also includes:
+
+- **Multi-Vector 4-Wave Adversarial Drill** (`test-kit/chaos_drill.py`): one click starts 50 concurrent legitimate session checks, a fixed burst of 40 anomalous `/ai` requests (up to 16 concurrent), a benign child-process kernel telemetry probe, and a recovery check. The scorecard reports observed results; it does not force an LSM denial or guarantee production availability.
+- **Chaos Sinkhole & Tarpit** (`:3001`): Envoy Proxy-Wasm reroutes quarantined requests to the local async sinkhole, which delays responses without blocking the dashboard, returns unique canary tokens, and records timestamp, path, method, User-Agent, and request-body SHA-256.
+- **Offline Web Crypto SHA-256 verification**: checks firmware or software update files in the browser without uploading them. A local baseline alone does not establish vendor authenticity.
+- **Dual full-stack compliance export**: **Download Technical Report (.md)** creates a formal auditor-oriented report with a UUID, timestamp, control effectiveness matrix, loopback HTTP transport status, SHA-256 integrity record, percentiles and throughput, drill scorecard, and IOC table. **Download / Print Plain-English PDF** opens a printable briefing that explains each component using everyday examples and provides next steps.
+- **Enterprise SOC dashboard**: deep obsidian/slate interface, loopback HTTP / TLS-mTLS-planned badge, four stack health cards, drill panel, sinkhole table, Web Crypto verifier, and a bottom export action bar. The browser-side firmware hash stays local and is not uploaded.
+
+The report's Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA section is an informational control-alignment summary—not legal advice, certification, or proof of compliance. Unavailable telemetry is identified as unavailable rather than counted as zero.
 
 ### Prerequisites
 
@@ -150,34 +167,34 @@ After building the eBPF sensor, Rust agent, and Proxy-Wasm module using the Phas
 ./run_demo.sh
 ```
 
-The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy. It checks ports before startup, validates the Envoy configuration, waits for service readiness, and stops the processes it started when interrupted. Open `http://127.0.0.1:8000/dashboard`.
+The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over HTTP, checks ports, validates Envoy configuration, waits for service readiness, and stops the processes it started when interrupted. Open `http://127.0.0.1:10000/dashboard`.
 
-The default audit target is the Revivor-protected Envoy listener at `http://127.0.0.1:10000`. Use **Unprotected baseline (:8000)** to compare direct traffic with the same FastAPI service without Envoy. The live stack banner polls the Rust agent, ONNX model, session-cache endpoint, active Envoy rules, and proxy listener; unavailable components are shown as unavailable rather than treated as protected.
+The default audit target is the Revivor-protected Envoy listener at `http://127.0.0.1:10000`. Use **Unprotected baseline (:8000)** to compare direct traffic with the same FastAPI service without Envoy. The live stack banner reports the loopback HTTP transport posture; the connection is not encrypted, and unavailable components are shown as unavailable rather than treated as protected.
 
 The dashboard also exposes **Chaos Sinkhole Captures** and a **Run Extreme Chaos Drill** action. The drill is fixed to loopback services: 50 concurrent session checks, at most 40 `/ai` requests with no more than 16 concurrent, and a harmless child-process telemetry check. It reports actual observed sinkhole and eBPF telemetry; it does not change kernel policy or force an LSM denial. Downloadable Markdown and printable HTML reports include its four-metric scorecard.
 
-Use **Download Complete Full-Stack Audit Report** to compile live eBPF, Rust/moka, Envoy, ONNX, and sinkhole telemetry with the current dashboard audit, chaos-drill results, and browser-local firmware checksum verification. The report downloads as printable HTML with an optional Markdown export. Its NDPA, ISO 27001, SOC 2, and HIPAA notes are informational control mappings, not legal advice or a compliance certification.
+Use the bottom **Complete Full-Stack Audit Report** action bar to download the technical Markdown evidence, open the plain-English print/PDF briefing, or print the current dashboard. Reports include live eBPF, Rust/moka, Envoy, ONNX, transport, performance, sinkhole, drill, and browser-local firmware checksum evidence when available. NDPA, ISO 27001, SOC 2, and HIPAA references are informational control mappings, not legal advice or certification.
 
-The quarantine listener asynchronously delays each request by 1.5 seconds by default. Set `REVIVOR_QUARANTINE_DELAY_SECONDS` to a value from `0` to `30` before starting `run_demo.sh` to adjust the tarpit delay. Its in-memory capture endpoint is available at `http://127.0.0.1:3001/api/captures`; the dashboard reads it through the local FastAPI service. Captures contain the source path, method, truncated User-Agent, body SHA-256, and unique canary token; only the latest 500 records are retained. Audit and chaos-drill Markdown/printable HTML reports include the cumulative capture count and up to the latest 100 entries; the dashboard can also download those recent logs as JSON.
+The quarantine listener asynchronously delays each request by 1.5 seconds by default. Set `REVIVOR_QUARANTINE_DELAY_SECONDS` to a value from `0` to `30` before starting `run_demo.sh` to adjust the tarpit delay. Its loopback HTTP endpoint is `http://127.0.0.1:3001/api/captures`; the dashboard reads it through the local FastAPI service. Captures contain the source path, method, truncated User-Agent, body SHA-256, and unique canary token; only the latest 500 records are retained.
 
-### Start the dashboard
+### Start the dashboard by itself
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r test-kit/requirements.txt
-.venv/bin/uvicorn app:app --app-dir test-kit --host 127.0.0.1 --port 8000 --reload
+.venv/bin/python -m uvicorn app:app --app-dir test-kit --host 127.0.0.1 --port 8000
 ```
 
-For standalone Phase 1 use, open:
+This standalone listener uses loopback HTTP. Open:
 
 ```text
 http://127.0.0.1:8000/dashboard
 ```
 
-WSL users can also open `http://127.0.0.1:8000/dashboard` in Windows or run:
+For the full experience, run `./run_demo.sh` and open `http://127.0.0.1:10000/dashboard`. WSL users can open that URL in Windows or run:
 
 ```bash
-explorer.exe http://127.0.0.1:8000/dashboard
+explorer.exe http://localhost:10000/dashboard
 ```
 
 ### Example local target

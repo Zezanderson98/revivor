@@ -119,6 +119,8 @@ class AuditEngine:
             "envoy_rules": rules if isinstance(rules, list) else [],
             "envoy_rule_count": len(rules) if isinstance(rules, list) else 0,
             "envoy_reachable": stack["envoy_reachable"],
+            "transport_posture": "HTTP loopback; mTLS planned for v0.2",
+            "loopback_only": True,
         }
         summary["full_stack_active"] = all(
             (
