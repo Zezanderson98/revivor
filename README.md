@@ -151,6 +151,14 @@ The Phase 1 test kit is dependency-light and runs locally. Its baseline (`:8000`
 
 The report's Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA section is an informational control-alignment summary—not legal advice, certification, or proof of compliance. Unavailable telemetry is identified as unavailable rather than counted as zero.
 
+#### How the Technical Report calculates p50–p99 latency
+
+When you generate the full-stack Technical Report (`.md` or Technical PDF), the report generator performs its own latency sample, independently of whether you ran an Afternoon Audit against either target. It makes up to **20 ordinary GET requests** to the direct baseline (`http://127.0.0.1:8000/`) and up to **20 GET requests** to the protected Envoy route (`http://127.0.0.1:10000/`). The two groups are collected concurrently. Each sample is client-observed round-trip time measured with Python's high-resolution `perf_counter`; it is not a fabricated value or a value copied from the audit scorecard.
+
+For each group, successful response times are sorted from shortest to longest. The report uses the **nearest-rank percentile**: for `n` successful samples and percentile `p`, it selects the sorted value at one-based rank `ceil(p × n / 100)` (equivalently, zero-based index `ceil(p × n / 100) - 1`). With all 20 requests successful, **p50 is sample 10, p90 sample 18, p95 sample 19, and p99 sample 20**. Times are displayed in milliseconds rounded to two decimal places. Failed requests are excluded from the percentile sample; if no request succeeds, that endpoint's percentile is shown as unavailable.
+
+This means the baseline percentiles do **not** require a separate baseline audit run, but the baseline service on port `8000` must be running and responding when the report is generated. These up-to-20-request samples are a short, point-in-time comparison—not a large-sample load/performance test or a guarantee of production latency. The standalone audit and the four-wave drill are separate tests with their own measurements.
+
 ### Prerequisites
 
 - Python 3.10+
