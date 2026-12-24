@@ -108,7 +108,7 @@
     .stack-badge.unavailable { color: #fcd34d; border-color: #78350f; }
     .security-pill { display: inline-flex; align-items: center; padding: .5rem .75rem; border: 1px solid #0f766e; border-radius: 999px; background: #052e2b; color: #6ee7b7; font-weight: 850; white-space: nowrap; }
     .security-pill.warn { border-color: #78350f; background: #451a03; color: #fcd34d; }
-    .report-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+    .report-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
     .report-actions button { min-height: 56px; }
     .route-presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
     .route-preset { background: #1F2937; color: var(--ink); }
@@ -275,9 +275,10 @@
 
     <section class="panel unified-report" aria-labelledby="unified-report-heading">
       <h2 id="unified-report-heading">Complete Full-Stack Audit Report</h2>
-      <p class="explanation">Export an auditor-oriented report, a plain-English printable briefing, or a paper copy of this live dashboard. Demo services use unencrypted loopback HTTP; TLS/mTLS is planned for v0.2.</p>
+      <p class="explanation">Export the auditor-grade Markdown or printable technical report, a plain-English printable briefing, or a paper copy of this live dashboard. Demo services use unencrypted loopback HTTP; TLS/mTLS is planned for v0.2.</p>
       <div class="report-actions">
         <button class="download" id="downloadTechnicalReport" type="button">Download Technical Report (.md)</button>
+        <button class="download-html" id="printTechnicalReport" type="button">Download / Print Technical PDF</button>
         <button class="download-html" id="printPlainReport" type="button">Download / Print Plain-English PDF</button>
         <button class="print" id="printDashboard" type="button">Print Live Dashboard</button>
       </div>
@@ -714,6 +715,41 @@
         reportWindow.document.close();
         window.setTimeout(() => reportWindow.print(), 250);
         document.getElementById("unifiedReportStatus").textContent = "Plain-English report opened. Choose Save as PDF in the print dialog.";
+      } catch (error) {
+        reportWindow.close();
+        showError(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById("printTechnicalReport").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const reportWindow = window.open("about:blank", "_blank");
+      if (!reportWindow) {
+        showError("Allow pop-ups to open and print the technical report.");
+        return;
+      }
+      reportWindow.opener = null;
+      button.disabled = true;
+      try {
+        const response = await fetch("/api/unified-report/technical.html", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audit_run_id: currentRunId,
+            chaos_run_id: currentChaosRunId,
+            firmware_verification: firmwareVerification
+          })
+        });
+        if (!response.ok) {
+          const payload = await response.json();
+          throw new Error(payload.detail || "The technical PDF report could not be generated.");
+        }
+        reportWindow.document.open();
+        reportWindow.document.write(await response.text());
+        reportWindow.document.close();
+        window.setTimeout(() => reportWindow.print(), 300);
+        document.getElementById("unifiedReportStatus").textContent = "Technical report opened. Choose Save as PDF in the print dialog.";
       } catch (error) {
         reportWindow.close();
         showError(error.message);

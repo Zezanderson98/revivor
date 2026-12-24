@@ -7,7 +7,12 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 import app as dashboard_app
-from unified_report import render_html_report, render_markdown_report
+from unified_report import (
+    REPORT_ATTRIBUTION,
+    render_html_report,
+    render_markdown_report,
+    render_technical_html,
+)
 
 
 class UnifiedReportTests(unittest.TestCase):
@@ -113,7 +118,11 @@ class UnifiedReportTests(unittest.TestCase):
         html_report = render_html_report(
             self.snapshot, self.audit, self.drill, self.firmware
         )
+        technical_html = render_technical_html(
+            self.snapshot, self.audit, self.drill, self.firmware
+        )
         visible_html = unescape(html_report)
+        visible_technical_html = unescape(technical_html)
 
         for expected in (
             "Document Control",
@@ -167,6 +176,24 @@ class UnifiedReportTests(unittest.TestCase):
         self.assertIn("firmware.bin", markdown)
         self.assertIn("expected-sha256", markdown)
         self.assertIn("A file's digital fingerprint", visible_html)
+        self.assertIn(REPORT_ATTRIBUTION, markdown)
+        self.assertIn(REPORT_ATTRIBUTION, visible_html)
+        for expected in (
+            "Document Control",
+            "Executive Assessment and Scope",
+            "Control Effectiveness Matrix",
+            "Empirical Performance and Resilience Telemetry",
+            "Four-Wave Adversarial Drill Scorecard",
+            "Chaos Sinkhole IOC Log",
+            "Web Crypto digest evidence",
+            "payload-sha256",
+            "@media print",
+            "window.print()",
+            REPORT_ATTRIBUTION,
+        ):
+            self.assertIn(expected, visible_technical_html)
+        self.assertNotIn("computer-generated", visible_html.lower())
+        self.assertNotIn("computer-generated", visible_technical_html.lower())
 
     def test_unified_report_endpoint_uses_latest_browser_run_ids(self) -> None:
         audit = {"id": "audit-1", "status": "complete"}
@@ -196,6 +223,29 @@ class UnifiedReportTests(unittest.TestCase):
             dashboard_app.engine, audit, drill, firmware
         )
 
+    def test_technical_report_endpoint_returns_printable_auditor_html(self) -> None:
+        generated = {
+            "html": "<html>plain</html>",
+            "markdown": "# Technical",
+            "technical_html": "<html><style>@media print {}</style>technical</html>",
+        }
+        generator = AsyncMock(return_value=generated)
+
+        with (
+            patch.object(dashboard_app, "generate_unified_report", generator),
+            TestClient(dashboard_app.app) as client,
+        ):
+            response = client.post(
+                "/api/unified-report/technical.html",
+                json={"firmware_verification": {"outcome": "baseline"}},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("@media print", response.text)
+        self.assertIn("technical", response.text)
+        self.assertIn("revivor_technical_compliance_report.html", response.headers["content-disposition"])
+        generator.assert_awaited_once()
+
     def test_dashboard_has_prominent_full_stack_export_button(self) -> None:
         with TestClient(dashboard_app.app) as client:
             response = client.get("/dashboard")
@@ -203,5 +253,6 @@ class UnifiedReportTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("Complete Full-Stack Audit Report", response.text)
         self.assertIn("Download Technical Report (.md)", response.text)
+        self.assertIn("Download / Print Technical PDF", response.text)
         self.assertIn("Download / Print Plain-English PDF", response.text)
         self.assertIn("Print Live Dashboard", response.text)

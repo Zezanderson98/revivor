@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 import time
 from datetime import datetime, timezone
-from html import escape
+from html import escape, unescape
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -36,6 +37,11 @@ REGULATORY_NOTES = (
         "Safeguards apply only where the organization and data are in scope; "
         "this report does not determine covered-entity status or HIPAA compliance.",
     ),
+)
+REPORT_ATTRIBUTION = (
+    "Revivor-Generated Security & Resilience Report — Produced locally on-host by "
+    "the Revivor Runtime Self-Healing & Offline Audit Framework "
+    "(100% Local Verification • Zero External Cloud Telemetry)."
 )
 
 
@@ -96,13 +102,11 @@ async def generate_unified_report(
         "baseline_throughput_rps": _throughput(baseline_samples),
         "protected_throughput_rps": _throughput(protected_samples),
     }
+    markdown = render_technical_markdown(snapshot, audit, drill, firmware_verification)
     return {
-        "html": render_plain_english_html(
-            snapshot, audit, drill, firmware_verification
-        ),
-        "markdown": render_technical_markdown(
-            snapshot, audit, drill, firmware_verification
-        ),
+        "html": render_plain_english_html(snapshot, audit, drill, firmware_verification),
+        "markdown": markdown,
+        "technical_html": _render_technical_markdown_html(markdown),
     }
 
 
@@ -757,6 +761,8 @@ I attest that this document is a technical record of the locally observable test
 **Technical attestation:** Revivor automated evidence generator
 **Assessment scope:** Local loopback demo; no third-party system tested
 **Report integrity:** Report ID `{run_id}`; generated {generated}
+
+{REPORT_ATTRIBUTION}
 """
 
 
@@ -968,7 +974,7 @@ button{{border:0;border-radius:8px;padding:.7rem 1rem;background:#111827;color:#
 <li>Run the four-part practice drill again after changing the system.</li>
 <li>If an update fingerprint was not checked, compare it with a value from the trusted maker before installing.</li>
 <li>Ask a qualified auditor or privacy specialist to decide which laws and rules apply to your organization.</li></ul></section>
-<p class="muted">This is a computer-generated practice report, not a promise that every attack will be stopped or a legal certificate.</p>
+<p class="muted">{escape(REPORT_ATTRIBUTION)}</p>
 </body></html>"""
 
 
@@ -984,3 +990,103 @@ def render_html_report(
     firmware_verification: dict | None,
 ) -> str:
     return render_plain_english_html(snapshot, audit, drill, firmware_verification)
+
+
+def _inline_markdown(value: str) -> str:
+    escaped = escape(unescape(value).replace(r"\|", "|"))
+    escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
+
+
+def _markdown_to_html(markdown: str) -> str:
+    lines = markdown.splitlines()
+    rendered: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if not line.strip():
+            index += 1
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+)$", line)
+        if heading:
+            level = len(heading.group(1))
+            rendered.append(
+                f"<h{level}>{_inline_markdown(heading.group(2))}</h{level}>"
+            )
+            index += 1
+            continue
+        if line.lstrip().startswith("|") and index + 1 < len(lines):
+            separator = lines[index + 1].strip()
+            if re.fullmatch(r"\|?[\s:|-]+\|?", separator):
+                header_cells = _markdown_cells(line)
+                rendered.append("<table><thead><tr>")
+                rendered.extend(f"<th>{_inline_markdown(cell)}</th>" for cell in header_cells)
+                rendered.append("</tr></thead><tbody>")
+                index += 2
+                while index < len(lines) and lines[index].lstrip().startswith("|"):
+                    cells = _markdown_cells(lines[index])
+                    rendered.append("<tr>")
+                    rendered.extend(f"<td>{_inline_markdown(cell)}</td>" for cell in cells)
+                    rendered.append("</tr>")
+                    index += 1
+                rendered.append("</tbody></table>")
+                continue
+        if line.startswith("- "):
+            items = []
+            while index < len(lines) and lines[index].startswith("- "):
+                items.append(f"<li>{_inline_markdown(lines[index][2:])}</li>")
+                index += 1
+            rendered.append("<ul>" + "".join(items) + "</ul>")
+            continue
+        if line.startswith("**") and line.endswith("**"):
+            rendered.append(f"<p>{_inline_markdown(line)}</p>")
+        else:
+            rendered.append(f"<p>{_inline_markdown(line)}</p>")
+        index += 1
+    return "\n".join(rendered)
+
+
+def _markdown_cells(row: str) -> list[str]:
+    content = row.strip()
+    if content.startswith("|"):
+        content = content[1:]
+    if content.endswith("|"):
+        content = content[:-1]
+    return [
+        cell.strip().replace(r"\|", "|")
+        for cell in re.split(r"(?<!\\)\|", content)
+    ]
+
+
+def _render_technical_markdown_html(markdown: str) -> str:
+    body = _markdown_to_html(markdown)
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Revivor Technical Compliance Evidence Report</title>
+<style>
+:root{{font:10.5pt/1.5 Arial,Helvetica,sans-serif;color:#17202a;background:#edf2f5}}
+*{{box-sizing:border-box}}body{{max-width:1100px;margin:2rem auto;padding:2.5rem;background:#fff}}
+h1{{font-size:22pt;color:#123b32;border-bottom:3px solid #10b981;padding-bottom:.5rem}}
+h2{{font-size:14pt;color:#123b32;margin:1.6rem 0 .55rem;break-after:avoid}}
+p{{margin:.45rem 0}}table{{width:100%;border-collapse:collapse;table-layout:fixed;margin:.7rem 0 1.1rem;font-size:9pt}}
+th,td{{border:1px solid #cbd5dc;padding:.45rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}}
+th{{background:#edf3ef;color:#17202a}}code{{font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}}
+button{{border:0;border-radius:6px;padding:.7rem 1rem;background:#123b32;color:#fff;font-weight:bold;cursor:pointer}}
+.toolbar{{display:flex;justify-content:flex-end;margin-bottom:1rem}}
+@media print{{@page{{size:auto;margin:14mm}}:root{{background:#fff}}body{{max-width:none;margin:0;padding:0;font-size:9pt}}
+.toolbar{{display:none}}h1,h2{{color:#111827}}thead{{display:table-header-group}}
+tr{{break-inside:avoid;page-break-inside:avoid}}}}
+</style></head><body>
+<div class="toolbar"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+<main>{body}</main></body></html>"""
+
+
+def render_technical_html(
+    snapshot: dict,
+    audit: dict | None,
+    drill: dict | None,
+    firmware_verification: dict | None,
+) -> str:
+    return _render_technical_markdown_html(
+        render_technical_markdown(snapshot, audit, drill, firmware_verification)
+    )

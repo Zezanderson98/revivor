@@ -59,6 +59,17 @@ async def unified_report(request: UnifiedReportRequest) -> dict[str, str]:
     )
 
 
+@app.post("/api/unified-report/technical.html", response_class=HTMLResponse)
+async def technical_unified_report(request: UnifiedReportRequest) -> HTMLResponse:
+    report = await unified_report(request)
+    return HTMLResponse(
+        content=report["technical_html"],
+        headers={
+            "Content-Disposition": "inline; filename=revivor_technical_compliance_report.html",
+        },
+    )
+
+
 @app.get("/api/chaos-sinkhole/captures")
 async def chaos_sinkhole_captures(limit: int = Query(default=20, ge=1, le=100)) -> dict:
     try:
