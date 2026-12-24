@@ -43,6 +43,7 @@ The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. Th
 - An Envoy Proxy-Wasm quarantine sinkhole on `:3001` with an async tarpit, unique canary tokens, and SHA-256 request fingerprints.
 - A local-only Web Crypto SHA-256 verifier for firmware and software update files; files are never uploaded.
 - Four full-stack export actions: **Technical Report (.md)**; a matching **Technical PDF** with the same auditor-grade evidence and print layout; a **Plain-English PDF**; and **Live Dashboard Print**.
+- The Plain-English PDF explains NDPA 2023, HIPAA, ISO 27001, and SOC 2 in everyday language, while the paired Technical Report (`.md` or Technical PDF) supplies the formal evidence tables, telemetry, drill results, and IOC log.
 - An enterprise SOC dashboard with a loopback HTTP / TLS-mTLS-planned status badge, four-stack health cards, drill scorecard, sinkhole capture table, Web Crypto verifier, and a bottom action bar for technical/plain-English export and dashboard printing.
 
 The report includes informational mapping notes for Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA. It is not a compliance certification or legal determination.
@@ -174,6 +175,8 @@ The default audit target is the Revivor-protected Envoy listener at `http://127.
 The dashboard also exposes **Chaos Sinkhole Captures** and a **Run Extreme Chaos Drill** action. The drill is fixed to loopback services: 50 concurrent session checks, at most 40 `/ai` requests with no more than 16 concurrent, and a harmless child-process telemetry check. It reports actual observed sinkhole and eBPF telemetry; it does not change kernel policy or force an LSM denial. Downloadable Markdown and printable HTML reports include its four-metric scorecard.
 
 Use the bottom **Complete Full-Stack Audit Report** action bar for all four exports: **Technical `.md`**, **Technical PDF**, **Plain-English PDF**, and **Live Dashboard Print**. The technical PDF contains the same GRC evidence as the Markdown report in a print-ready layout. Reports include live eBPF, Rust/moka, Envoy, ONNX, transport, performance, sinkhole, drill, and browser-local firmware checksum evidence when available. NDPA, ISO 27001, SOC 2, and HIPAA references are informational control mappings, not legal advice or certification.
+
+**Audit Submission Workflow:** Non-technical leaders use the Plain-English Executive PDF to understand system health and regulatory alignment. Submit it together with the Technical Report (`.md` or Technical PDF) as supporting evidence during formal compliance audits. A formal auditor or qualified compliance professional must verify statutory applicability and independent certification status.
 
 The quarantine listener asynchronously delays each request by 1.5 seconds by default. Set `REVIVOR_QUARANTINE_DELAY_SECONDS` to a value from `0` to `30` before starting `run_demo.sh` to adjust the tarpit delay. Its loopback HTTP endpoint is `http://127.0.0.1:3001/api/captures`; the dashboard reads it through the local FastAPI service. Captures contain the source path, method, truncated User-Agent, body SHA-256, and unique canary token; only the latest 500 records are retained.
 

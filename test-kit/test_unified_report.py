@@ -166,6 +166,17 @@ class UnifiedReportTests(unittest.TestCase):
             "Print / Save as PDF",
             "HTTP does not hide messages",
             "TLS and mTLS are planned for v0.2",
+            "Understanding Compliance & How Revivor Protects You",
+            "Nigeria Data Protection Act (NDPA 2023)",
+            "Protecting People's Personal Information in Nigeria",
+            "HIPAA",
+            "Protecting Patient Health Records",
+            "ISO 27001",
+            "The Global Gold-Standard Security Checklist",
+            "SOC 2",
+            "Proving Trust, Uptime & Reliability to Partners",
+            "How to Use These Reports for Compliance",
+            "submit it together with the Technical Report",
             "@media print",
         ):
             self.assertIn(expected, visible_html)
@@ -177,6 +188,8 @@ class UnifiedReportTests(unittest.TestCase):
         self.assertIn("expected-sha256", markdown)
         self.assertIn("A file's digital fingerprint", visible_html)
         self.assertIn(REPORT_ATTRIBUTION, markdown)
+        self.assertIn("Audit Submission Guide", markdown)
+        self.assertIn("submit it together with the Technical Report", markdown)
         self.assertIn(REPORT_ATTRIBUTION, visible_html)
         for expected in (
             "Document Control",
@@ -256,3 +269,4 @@ class UnifiedReportTests(unittest.TestCase):
         self.assertIn("Download / Print Technical PDF", response.text)
         self.assertIn("Download / Print Plain-English PDF", response.text)
         self.assertIn("Print Live Dashboard", response.text)
+        self.assertIn("How to Use These Reports for Compliance", response.text)

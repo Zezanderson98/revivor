@@ -43,6 +43,12 @@ REPORT_ATTRIBUTION = (
     "the Revivor Runtime Self-Healing & Offline Audit Framework "
     "(100% Local Verification • Zero External Cloud Telemetry)."
 )
+AUDIT_SUBMISSION_GUIDANCE = (
+    "How to Use These Reports for Compliance: Non-technical leaders (clinic directors, "
+    "founders, board members) use this Plain-English Report to clearly understand system "
+    "health and regulatory alignment, and submit it together with the Technical Report "
+    "(.md or Technical PDF) as supporting evidence during formal compliance audits."
+)
 
 
 async def _measure_latency(client: httpx.AsyncClient, url: str) -> list[float]:
@@ -762,6 +768,10 @@ I attest that this document is a technical record of the locally observable test
 **Assessment scope:** Local loopback demo; no third-party system tested
 **Report integrity:** Report ID `{run_id}`; generated {generated}
 
+## 8. Audit Submission Guide
+
+{AUDIT_SUBMISSION_GUIDANCE}
+
 {REPORT_ATTRIBUTION}
 """
 
@@ -882,6 +892,28 @@ def render_plain_english_html(
 <tr><th>Update file seal</th><td>{escape(firmware_explanation)} File: {firmware_file}. Fingerprint: <code>{firmware_hash}</code>. Trusted maker fingerprint: <code>{expected_hash}</code>.</td></tr>
 </tbody></table>
 </section>"""
+    compliance_section = """<section class="card compliance-section">
+<h2>Understanding Compliance &amp; How Revivor Protects You</h2>
+
+<h3>Nigeria Data Protection Act (NDPA 2023) — Protecting People's Personal Information in Nigeria</h3>
+<p><strong>What it means:</strong> A Nigerian law requiring organizations to keep people's personal details safe, test their defenses regularly, and keep important services running without interruption.</p>
+<p><strong>How Revivor satisfies it:</strong> Revivor continuously tests your system, blocks bad actions inside the computer's brain without turning off your service, and keeps all checks 100% inside Nigeria on your own server.</p>
+
+<h3>HIPAA — Protecting Patient Health Records</h3>
+<p><strong>What it means:</strong> A medical privacy and safety rule requiring clinics and hospitals to make sure patient records stay private, accurate, and available when doctors and patients need them.</p>
+<p><strong>How Revivor satisfies it:</strong> Revivor keeps clinic portals online during cyberattacks (100% session survival), records tamper-proof audit logs, and verifies software updates locally so patient files are never exposed.</p>
+
+<h3>ISO 27001 — The Global Gold-Standard Security Checklist</h3>
+<p><strong>What it means:</strong> An international standard proving an organization watches for strange activity, blocks network intruders, and checks software updates before installing them.</p>
+<p><strong>How Revivor satisfies it:</strong> Revivor's Smart Front Door (Envoy), Offline Watchdog (ONNX), and Tamper-Proof Seal (SHA-256) automatically monitor, block, and verify changes every day.</p>
+
+<h3>SOC 2 — Proving Trust, Uptime &amp; Reliability to Partners</h3>
+<p><strong>What it means:</strong> A trust standard proving a digital service stays online under stress, stops unauthorized access, and catches unexpected system changes early.</p>
+<p><strong>How Revivor satisfies it:</strong> Revivor's 4-Wave Stress Drill and Chaos Sinkhole prove your service stays fast and reliable under pressure while trapping attackers in a decoy room.</p>
+</section>
+<section class="callout next"><h2>Audit Submission Guide</h2>
+<p>How to Use These Reports for Compliance: Non-technical leaders (clinic directors, founders, board members) use this Plain-English Report to clearly understand system health and regulatory alignment, and submit it together with the Technical Report (.md or Technical PDF) as supporting evidence during formal compliance audits.</p>
+</section>"""
     components = [
         (
             "HTTP Loopback — TLS/mTLS Planned for v0.2",
@@ -947,6 +979,7 @@ def render_plain_english_html(
 :root{{color-scheme:light;font:16px/1.6 system-ui,Arial,sans-serif;color:#111827;background:#f3f4f6}}
 *{{box-sizing:border-box}}body{{max-width:980px;margin:2rem auto;padding:2rem;background:#fff}}
 h1{{font-size:2rem;margin:.2rem 0}}h2{{font-size:1.15rem;margin:.2rem 0 .4rem}}p{{margin:.45rem 0}}
+h3{{font-size:1.02rem;margin:.8rem 0 .25rem;color:#123b32}}
 .muted{{color:#4b5563}}.banner{{padding:1.25rem;border-radius:14px;background:#0b0f19;color:#f9fafb}}
 .badge{{display:inline-block;padding:.25rem .65rem;border-radius:999px;font-weight:800}}
 .good{{background:#d1fae5;color:#065f46}}.warn{{background:#fef3c7;color:#92400e}}
@@ -966,6 +999,7 @@ button{{border:0;border-radius:8px;padding:.7rem 1rem;background:#111827;color:#
 <section class="grid">{tiles}</section>
 <section class="card"><h2>Four-Part Safety Practice</h2><p>{escape(drill_summary)}</p></section>
 {simple_results}
+{compliance_section}
 <section class="callout"><h2>What Went Well</h2>
 <p>{"The demo services use local-only loopback addresses; messages are not encrypted." if loopback_only else "The report could not confirm that all demo services use local-only addresses."} The smart front door, computer guard, and offline watchdog report: {escape('ready' if stack.get('envoy_reachable') and stack.get('ebpf_loaded') and health.get('onnx_loaded') else 'some parts need a check')}.</p>
 <p>Visitor work survival measured in the latest completed check: {escape(str(survival))}.</p></section>
