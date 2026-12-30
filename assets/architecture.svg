@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="980" viewBox="0 0 1600 980" role="img" aria-labelledby="title description">
   <title id="title">Revivor closed-loop architecture</title>
-  <desc id="description">Users send traffic through Envoy to a protected application or quarantine listener. The application feeds syscall events to eBPF, which sends events through a zero-copy ring buffer to the Rust healing agent. The agent scores behavior with a local ONNX runtime, polls live rules back to Envoy, and shares telemetry with the audit dashboard.</desc>
+  <desc id="description">Users send traffic through Envoy to a protected application or the Chaos Sinkhole and Tarpit, which captures quarantined requests. The application feeds syscall events to eBPF, which sends events through a zero-copy ring buffer to the Rust healing agent. The agent scores behavior with a local ONNX runtime and polls live rules back to Envoy. Cross-platform Revivor Scan produces signed inventory findings that can be submitted to the agent, while the audit dashboard reads system and sinkhole telemetry.</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
       <path d="M0 0L10 5L0 10Z" fill="#334155"/>
@@ -11,6 +11,9 @@
     <marker id="green-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
       <path d="M0 0L10 5L0 10Z" fill="#15803d"/>
     </marker>
+    <marker id="purple-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0L10 5L0 10Z" fill="#7c3aed"/>
+    </marker>
     <style>
       text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #172033; }
       .host { fill: #f7f9fc; stroke: #94a3b8; stroke-width: 2; }
@@ -18,6 +21,7 @@
       .edge { fill: none; stroke: #334155; stroke-width: 3; marker-end: url(#arrow); }
       .control { fill: none; stroke: #2563eb; stroke-width: 3; marker-end: url(#blue-arrow); }
       .telemetry { fill: none; stroke: #15803d; stroke-width: 3; marker-end: url(#green-arrow); }
+      .inventory { fill: none; stroke: #7c3aed; stroke-width: 3; stroke-dasharray: 8 7; marker-end: url(#purple-arrow); }
       .edge-label { font-size: 17px; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 7px; stroke-linejoin: round; }
       .node-title { font-size: 21px; font-weight: 700; }
       .node-detail { font-size: 17px; fill: #475569; }
@@ -39,9 +43,15 @@
   <text x="920" y="307" text-anchor="middle" class="node-title">Target App</text>
   <text x="920" y="343" text-anchor="middle" class="node-detail">FastAPI :8000</text>
 
-  <rect x="760" y="445" width="320" height="120" rx="18" class="node"/>
-  <text x="920" y="491" text-anchor="middle" class="node-title">Quarantine Listener</text>
-  <text x="920" y="527" text-anchor="middle" class="node-detail">:3001</text>
+  <rect x="760" y="445" width="320" height="135" rx="18" class="node"/>
+  <text x="920" y="482" text-anchor="middle" class="node-title">Chaos Sinkhole &amp; Tarpit</text>
+  <text x="920" y="518" text-anchor="middle" class="node-detail">Async delay &amp; unique canaries</text>
+  <text x="920" y="550" text-anchor="middle" class="node-detail">Capture listener :3001</text>
+
+  <rect x="1160" y="260" width="375" height="135" rx="18" fill="#faf5ff" stroke="#7c3aed" stroke-width="2"/>
+  <text x="1347" y="302" text-anchor="middle" class="node-title">Revivor Scan</text>
+  <text x="1347" y="338" text-anchor="middle" class="node-detail">Cross-platform host inventory</text>
+  <text x="1347" y="370" text-anchor="middle" class="node-detail">Signed findings &amp; local advisory DB</text>
 
   <rect x="585" y="650" width="300" height="145" rx="18" class="node"/>
   <text x="735" y="697" text-anchor="middle" class="node-title">Linux eBPF</text>
@@ -80,6 +90,9 @@
   <text x="1276" y="605" text-anchor="middle" class="edge-label">Behavioral features</text>
   <path d="M1427 795V825H1125V795" class="edge"/>
   <text x="1276" y="850" text-anchor="middle" class="edge-label">Anomaly score</text>
+
+  <path d="M1347 395V585H1235V650" class="inventory"/>
+  <text x="1300" y="574" text-anchor="middle" class="edge-label" fill="#6d28d9">Optional signed inventory upload</text>
 
   <path d="M1125 650V175H487V380" class="control"/>
   <rect x="682" y="153" width="315" height="38" rx="10" fill="#f7f9fc"/>

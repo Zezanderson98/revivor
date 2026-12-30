@@ -27,11 +27,12 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 ## Architecture
 
 1. **Edge capture (`envoy-wasm/`)** - Envoy wraps a local application with a hot-swappable `proxy-wasm` filter.
-2. **Local ML watchdog (`ml-pipeline/`)** - An offline ONNX model detects behavioral anomalies and silent changes.
-3. **Kernel detection (`ebpf-sensor/`)** - LSM and tracepoint sensors report suspicious syscalls to a Rust agent.
-4. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
-5. **Revivor Scan (`revivor-scan/`)** - A cross-platform inventory and vulnerability scanner with a local advisory database, signed results, and a Windows/Linux leaf uploader.
-6. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
+2. **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`)** - Envoy routes quarantined requests to an asynchronous local listener that delays responses and records canary captures without blocking the dashboard.
+3. **Local ML watchdog (`ml-pipeline/`)** - An offline ONNX model detects behavioral anomalies and silent changes.
+4. **Kernel detection (`ebpf-sensor/`)** - LSM and tracepoint sensors report suspicious syscalls to a Rust agent.
+5. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
+6. **Revivor Scan (`revivor-scan/`)** - A cross-platform inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads to the agent.
+7. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
 ![Revivor closed-loop architecture diagram](assets/architecture.svg)
 
