@@ -19,6 +19,8 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 - **Live Thread Healing (`ebpf-sensor/` & `rust-agent/`):** Linux eBPF LSM hooks catch internal exploits in the kernel and alert a memory-safe Rust Healing Agent via zero-copy Ring Buffers. The platform-neutral sensor interface also supports macOS Endpoint Security and Windows ETW, with WFP blocking available for anomalous outbound IPv4 destinations.
 - **Closed-Loop Edge Shield (`envoy-wasm/`):** Envoy Proxy + WebAssembly (Wasm) filters apply live blocking/rerouting rules pushed by the Rust agent with zero restarts.
 - **Silent-Change & Drift Watchdog (`ml-pipeline/`):** Local ONNX Runtime models baseline normal syscall and API traffic patterns, catching silent vendor updates, unauthorized outbound connections, or model drift daily at near-zero cost.
+- **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`):** Envoy can reroute quarantined requests to a local asynchronous sinkhole that applies a configurable delay and records canary captures, request metadata, and body fingerprints without blocking the dashboard.
+- **Revivor Scan (`revivor-scan/`):** A cross-platform host and project inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads to the agent.
 - **Afternoon Test Kit & Live Audit Reports (`test-kit/`):** A one-command chaos & audit suite any small organization can run in an afternoon to stress-test its own apps or AI agents and generate human-readable compliance evidence instead of expensive consultant PDFs.
 
 
