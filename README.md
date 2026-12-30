@@ -8,6 +8,7 @@
 
 Revivor is an open-source Apache-2.0 project for preserving active user sessions and auditing AI agents and software drift. It is designed for startups, nonprofits, clinics, tenants' unions, and other organizations that need practical security visibility without an expensive security consultant.
 
+> **Maturity and scope:** Revivor Runtime Security Framework **v0.1.0 (Working Prototype)**. The end-to-end stack has been validated on local loopback/WSL2 infrastructure. Verification covers local prototype components and loopback probes only; it is not a production vulnerability-management service, compliance certification, or guarantee of protection.
 
 ## Why Revivor?
 Small organizations, clinics, tenants' unions, and growing startups face two major bottlenecks:
@@ -15,7 +16,7 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 2. **The Security & Audit Gap:** Enterprise pen-tests and compliance reports cost more than a small team's budget, and organizations have no cheap way to verify whether third-party software, vendor updates, or AI inbox agents have silently changed behavior.
 
 **Revivor** solves both with **zero changes to your application's source code**:
-- **Live Thread Healing (`ebpf-sensor/` & `rust-agent/`):** Linux eBPF LSM hooks catch internal exploits in the kernel and alert a memory-safe Rust Healing Agent via zero-copy Ring Buffers to isolate corrupted operations without killing the parent process or dropping active users.
+- **Live Thread Healing (`ebpf-sensor/` & `rust-agent/`):** Linux eBPF LSM hooks catch internal exploits in the kernel and alert a memory-safe Rust Healing Agent via zero-copy Ring Buffers. The platform-neutral sensor interface also supports macOS Endpoint Security and Windows ETW, with WFP blocking available for anomalous outbound IPv4 destinations.
 - **Closed-Loop Edge Shield (`envoy-wasm/`):** Envoy Proxy + WebAssembly (Wasm) filters apply live blocking/rerouting rules pushed by the Rust agent with zero restarts.
 - **Silent-Change & Drift Watchdog (`ml-pipeline/`):** Local ONNX Runtime models baseline normal syscall and API traffic patterns, catching silent vendor updates, unauthorized outbound connections, or model drift daily at near-zero cost.
 - **Afternoon Test Kit & Live Audit Reports (`test-kit/`):** A one-command chaos & audit suite any small organization can run in an afternoon to stress-test its own apps or AI agents and generate human-readable compliance evidence instead of expensive consultant PDFs.
@@ -29,7 +30,8 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 2. **Local ML watchdog (`ml-pipeline/`)** - An offline ONNX model detects behavioral anomalies and silent changes.
 3. **Kernel detection (`ebpf-sensor/`)** - LSM and tracepoint sensors report suspicious syscalls to a Rust agent.
 4. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
-5. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
+5. **Revivor Scan (`revivor-scan/`)** - A cross-platform inventory and vulnerability scanner with a local advisory database, signed results, and a Windows/Linux leaf uploader.
+6. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
 ![Revivor closed-loop architecture diagram](assets/architecture.svg)
 
@@ -37,7 +39,7 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 
 ![Revivor Live Audit Dashboard](assets/dashboard-audit.png)
 
-The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. The local demo services use loopback HTTP on ports `8000`, `10000`, `8181`, and `3001`; HTTP is not encrypted, and TLS/mTLS is planned for v0.2. It compares the direct FastAPI baseline (`:8000`) with the Envoy-protected listener (`:10000`), measuring response latency and active-session survival under simulated probe pressure. It also provides:
+The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. The v0.1.0 Working Prototype services use loopback HTTP on ports `8000`, `10000`, `8181`, and `3001`; HTTP is not encrypted, and TLS/mTLS is planned for v0.2. It compares the direct FastAPI baseline (`:8000`) with the Envoy-protected listener (`:10000`), measuring response latency and active-session survival under simulated probe pressure. It also provides:
 
 - A one-click, bounded four-wave drill: 50 concurrent legitimate sessions, a capped anomalous `/ai` burst, and a benign kernel telemetry check.
 - An Envoy Proxy-Wasm quarantine sinkhole on `:3001` with an async tarpit, unique canary tokens, and SHA-256 request fingerprints.
@@ -45,8 +47,27 @@ The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. Th
 - Four full-stack export actions: **Technical Report (.md)**; a matching **Technical PDF** with the same auditor-grade evidence and print layout; a **Plain-English PDF**; and **Live Dashboard Print**.
 - The Plain-English PDF explains NDPA 2023, HIPAA, ISO 27001, and SOC 2 in everyday language, while the paired Technical Report (`.md` or Technical PDF) supplies the formal evidence tables, telemetry, drill results, and IOC log.
 - An enterprise SOC dashboard with a loopback HTTP / TLS-mTLS-planned status badge, four-stack health cards, drill scorecard, sinkhole capture table, Web Crypto verifier, and a bottom action bar for technical/plain-English export and dashboard printing.
+- A Revivor Scan panel with asynchronous scan progress, signed technical findings, plain-language guidance, local report downloads, and explicitly selected remediation actions.
 
 The report includes informational mapping notes for Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA. It is not a compliance certification or legal determination.
+
+## Revivor Scan
+
+The root Cargo workspace contains `rust-agent/` and `revivor-scan/`. The Envoy-Wasm crate remains a separate workspace so its `wasm32-unknown-unknown` build stays independent. Revivor Scan's `revivor-scan` CLI and `revivor-leaf` uploader are cross-platform; Linux `/proc`, dpkg/RPM, socket, SSH, file-permission, and eBPF-related observations are platform-gated. Windows registry inventory reads the 64-bit and WOW6432Node uninstall keys, Defender real-time protection setting, SMBv1 setting, and Remote Desktop NLA setting.
+
+Build and run locally:
+
+```bash
+cargo check --workspace
+cargo test --workspace
+cargo run -p revivor-scan -- --project-dir . --format md --output revivor-scan-report.md
+```
+
+The standalone Windows leaf can be built with `cargo build -p revivor-scan --bin revivor-leaf --target x86_64-pc-windows-msvc` when that Rust target is installed. The leaf signs its inventory with a host-local Ed25519 key, calculates a SHA-256 digest, and submits it with a bearer token. `./revivor` creates/reuses that token under ignored `certs/`; local ingestion remains bound to `127.0.0.1:8181` over HTTP. The leaf client also supports HTTPS with a client certificate and trusted CA when `REVIVOR_AGENT_URL`, `REVIVOR_LEAF_CLIENT_CERT`, `REVIVOR_LEAF_CLIENT_KEY`, and `REVIVOR_LEAF_CA_CERT` are configured. Remote use requires an HTTPS/mTLS endpoint in front of the loopback-bound agent; this Working Prototype does not expose a remote listener.
+
+The local SQLite advisory store accepts OSV JSON and CISA KEV JSON through the Rust library. Built-in offline review rules identify common AI package families without inventing CVE identifiers or claiming a version is vulnerable. Import a current, trusted advisory feed before treating version-matching results as a complete vulnerability assessment. Runtime reachability and ONNX anomaly context are recorded separately from advisory severity. Findings include control references for NDPA 2023, HIPAA, SOC 2 TSC, ISO/IEC 27001:2022, CIS Benchmarks, NIST AI RMF, and OWASP Top 10 for LLM; these mappings are informational and require organizational review.
+
+Auto-fix is intentionally narrow: it can secure a scanner-identified `.env` file to mode `0600` after creating a private pre-change backup and validating the new mode. It does not silently upgrade software. Sinkhole shielding adds a deduplicated live Envoy route to the port-3001 quarantine service without restarting Envoy. The action does not claim that an eBPF LSM block was applied; kernel policy changes need a separately reviewed implementation.
 
 
 
@@ -134,10 +155,12 @@ The repository has four setup phases:
 After completing the Phase 1-3 build prerequisites, run the integrated local stack from the repository root:
 
 ```bash
-./run_demo.sh
+./revivor
+# or explicitly:
+./revivor start
 ```
 
-The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over loopback HTTP, checks ports and mount state, waits for each service, and stops the processes it started when interrupted. Do not send sensitive information over these unencrypted demo endpoints. TLS/mTLS is planned for v0.2.
+`./revivor --version` and `./revivor -v` print `Revivor Runtime Security Framework v0.1.0 (Working Prototype)`; `./revivor --help` prints usage. Startup identifies the stack as **v0.1.0 (Working Prototype)** and **Local Loopback Verification (127.0.0.1)**. The end-to-end stack has been validated on local loopback/WSL2 infrastructure. The launcher starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over loopback HTTP, checks ports and mount state, waits for each service, and stops the processes it started when interrupted. It also creates a local Ed25519 signing pair in the ignored `certs/` folder if one is absent, reuses it on later starts, and exports the paths to the dashboard process. No signing-key environment setup is needed. Do not send sensitive information over these unencrypted prototype endpoints. TLS/mTLS is planned for v0.2.
 
 ## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
@@ -145,19 +168,21 @@ The Phase 1 test kit is dependency-light and runs locally. Its baseline (`:8000`
 
 - **Multi-Vector 4-Wave Adversarial Drill** (`test-kit/chaos_drill.py`): one click starts 50 concurrent legitimate session checks, a fixed burst of 40 anomalous `/ai` requests (up to 16 concurrent), a benign child-process kernel telemetry probe, and a recovery check. The scorecard reports observed results; it does not force an LSM denial or guarantee production availability.
 - **Chaos Sinkhole & Tarpit** (`:3001`): Envoy Proxy-Wasm reroutes quarantined requests to the local async sinkhole, which delays responses without blocking the dashboard, returns unique canary tokens, and records timestamp, path, method, User-Agent, and request-body SHA-256.
-- **Offline Web Crypto SHA-256 verification**: checks firmware or software update files in the browser without uploading them. A local baseline alone does not establish vendor authenticity.
-- **Full-stack compliance exports**: **Download Technical Report (.md)** creates a formal auditor-oriented report with a UUID, timestamp, control effectiveness matrix, loopback HTTP transport status, SHA-256 integrity record, percentiles and throughput, drill scorecard, and IOC table. **Download / Print Technical PDF** prints the same technical audit document with formal page styling. **Download / Print Plain-English PDF** opens a printable briefing with everyday explanations and next steps; **Print Live Dashboard** prints the current dashboard.
+- **Host stack SHA-256 verification**: startup and every technical report generation verify the Envoy binary, Proxy-Wasm module, eBPF object, Rust agent binary, and active ONNX model against root-level `integrity_manifest.json`. The report records both startup and report-time hashes/statuses. `/health` returns the cached startup integrity result and reports `degraded` when any required component is missing or mismatched.
+- **Manifest generation helper**: `./generate_manifest.py --project-dir .` scans live Envoy/healing-daemon processes and project build outputs and writes root-level `integrity_manifest.json`. `./scripts/build_and_manifest.sh` compiles the Rust daemon, Proxy-Wasm module, and eBPF object, then regenerates the manifest; it exits unsuccessfully if a required artifact is not found. On app startup, a missing manifest is initialized once with a warning; an existing manifest is never rewritten, and drift produces a critical log alert. Generated hashes capture current local files and do not prove trusted origin, so protect the baseline and only refresh it through a trusted build/release process. Set `REVIVOR_INTEGRITY_MANIFEST` to use another manifest path.
+- **Optional browser Web Crypto SHA-256 verification**: checks an operator-supplied firmware, software update, or client binary in the browser without uploading it. If submitted, the technical report records its computed/expected hash and only considers it verified when the two valid SHA-256 values match. A local baseline alone does not establish vendor authenticity.
+- **Full-stack compliance exports**: **Download Technical Report (.md)** creates a formal auditor-oriented report with a UUID, timestamp, control effectiveness matrix, loopback HTTP transport status, automated host-stack and optional browser artifact SHA-256 tables, percentiles and throughput, drill scorecard, and IOC table. **Download / Print Technical PDF** creates a server-rendered, Ed25519-signed PDF and downloads its matching `.evidence.json` bundle. Both carry the same canonical payload, digest, signature, report ID, timestamp, and signer fingerprint. **Download / Print Plain-English PDF** opens a printable briefing with everyday explanations and next steps; **Print Live Dashboard** prints the current dashboard.
 - **Enterprise SOC dashboard**: deep obsidian/slate interface, loopback HTTP / TLS-mTLS-planned badge, four stack health cards, drill panel, sinkhole table, Web Crypto verifier, and a bottom export action bar. The browser-side firmware hash stays local and is not uploaded.
 
 The report's Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA section is an informational control-alignment summary—not legal advice, certification, or proof of compliance. Unavailable telemetry is identified as unavailable rather than counted as zero.
 
-#### How the Technical Report calculates p50–p99 latency
+#### How the Technical Report calculates concurrent p50–p99 latency
 
-When you generate the full-stack Technical Report (`.md` or Technical PDF), the report generator performs its own latency sample, independently of whether you ran an Afternoon Audit against either target. It makes up to **20 ordinary GET requests** to the direct baseline (`http://127.0.0.1:8000/`) and up to **20 GET requests** to the protected Envoy route (`http://127.0.0.1:10000/`). The two groups are collected concurrently. Each sample is client-observed round-trip time measured with Python's high-resolution `perf_counter`; it is not a fabricated value or a value copied from the audit scorecard.
+The integrated `./revivor` launcher starts the 500-request, 25-worker baseline (`http://127.0.0.1:8000/`) and protected (`http://127.0.0.1:10000/`) benchmarks asynchronously in the background after the services come up. **Report exports do not start or wait for these load tests**: they use the latest completed benchmark, or clearly show it as unavailable while the background run is pending. This prevents Markdown and PDF downloads from repeatedly generating 1,000 HTTP requests. Before each timed endpoint run, the benchmark sends 20 warm-up requests; these are discarded from metrics. It uses `httpx.AsyncClient`, an `asyncio.Semaphore(25)`, and `time.perf_counter()` to measure request round-trip latency and total timed wall-clock duration.
 
-For each group, successful response times are sorted from shortest to longest. The report uses the **nearest-rank percentile**: for `n` successful samples and percentile `p`, it selects the sorted value at one-based rank `ceil(p × n / 100)` (equivalently, zero-based index `ceil(p × n / 100) - 1`). With all 20 requests successful, **p50 is sample 10, p90 sample 18, p95 sample 19, and p99 sample 20**. Times are displayed in milliseconds rounded to two decimal places. Failed requests are excluded from the percentile sample; if no request succeeds, that endpoint's percentile is shown as unavailable.
+For each endpoint, completed HTTP responses (including non-2xx responses) are sorted from shortest to longest. The report uses the **nearest-rank percentile**: for `n` completed responses and percentile `p`, it selects one-based rank `ceil(p × n / 100)`. With all 500 responses completed, **p50 is sample 250, p90 sample 450, p95 sample 475, and p99 sample 495**. Percentiles are shown in milliseconds rounded to two decimal places. Timed-out or transport-failed requests have no latency sample; they are counted as errors. The HTTP success rate is separately calculated as `2xx responses / all 500 timed requests`, and concurrent throughput is `500 / timed wall-clock seconds`.
 
-This means the baseline percentiles do **not** require a separate baseline audit run, but the baseline service on port `8000` must be running and responding when the report is generated. These up-to-20-request samples are a short, point-in-time comparison—not a large-sample load/performance test or a guarantee of production latency. The standalone audit and the four-wave drill are separate tests with their own measurements.
+The report calculates proxy latency overhead as the protected percentile minus the baseline percentile (`:10000 - :8000`) for p50 and p95. This report-time benchmark does not require a separate Afternoon Audit run, but **both the direct baseline on port `8000` and protected listener on port `10000` must be running**. These measurements are a bounded local concurrency test, not a production-scale load test or guarantee of production latency; actual results depend on the machine, target health, and system load when generated. The four-wave adversarial drill is a separate test.
 
 ### Prerequisites
 
@@ -173,20 +198,80 @@ This means the baseline percentiles do **not** require a separate baseline audit
 After building the eBPF sensor, Rust agent, and Proxy-Wasm module using the Phase 2 and Phase 3 instructions below, start all local services from the repository root:
 
 ```bash
-./run_demo.sh
+./revivor
 ```
 
-The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over HTTP, checks ports, validates Envoy configuration, waits for service readiness, and stops the processes it started when interrupted. Open `http://127.0.0.1:10000/dashboard`.
+The runner starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over HTTP, checks ports, validates Envoy configuration, waits for service readiness, and stops the processes it started when interrupted. This is v0.1.0 Working Prototype behavior, validated on local loopback/WSL2 infrastructure. Open `http://127.0.0.1:10000/dashboard`.
 
 The default audit target is the Revivor-protected Envoy listener at `http://127.0.0.1:10000`. Use **Unprotected baseline (:8000)** to compare direct traffic with the same FastAPI service without Envoy. The live stack banner reports the loopback HTTP transport posture; the connection is not encrypted, and unavailable components are shown as unavailable rather than treated as protected.
 
 The dashboard also exposes **Chaos Sinkhole Captures** and a **Run Extreme Chaos Drill** action. The drill is fixed to loopback services: 50 concurrent session checks, at most 40 `/ai` requests with no more than 16 concurrent, and a harmless child-process telemetry check. It reports actual observed sinkhole and eBPF telemetry; it does not change kernel policy or force an LSM denial. Downloadable Markdown and printable HTML reports include its four-metric scorecard.
 
-Use the bottom **Complete Full-Stack Audit Report** action bar for all four exports: **Technical `.md`**, **Technical PDF**, **Plain-English PDF**, and **Live Dashboard Print**. The technical PDF contains the same GRC evidence as the Markdown report in a print-ready layout. Reports include live eBPF, Rust/moka, Envoy, ONNX, transport, performance, sinkhole, drill, and browser-local firmware checksum evidence when available. NDPA, ISO 27001, SOC 2, and HIPAA references are informational control mappings, not legal advice or certification.
+Use the bottom **Complete Full-Stack Audit Report** action bar for all four exports: **Technical `.md`**, **Technical PDF**, **Plain-English PDF**, and **Live Dashboard Print**. The signed technical PDF contains the same GRC evidence as the Markdown report in a print-ready layout. Reports include live eBPF, Rust/moka, Envoy, ONNX, transport, performance, sinkhole, drill, and browser-local firmware checksum evidence when available. NDPA, ISO 27001, SOC 2, and HIPAA references are informational control mappings, not legal advice or certification.
+
+#### Signed technical PDF setup and verification
+
+The `./revivor` command automatically creates or reuses the local Ed25519
+signing key pair under ignored `certs/` and exports the key paths to FastAPI.
+It never overwrites an existing private key and fails if the public/private
+pair does not match. The technical PDF endpoint uses Playwright Chromium to render the report HTML,
+then `pypdf` embeds the Ed25519 signature and canonical evidence fields in the
+PDF Info dictionary. The same signed values are written to
+`reports/report_<report_id>.evidence.json`; the dashboard downloads both files.
+The canonical JSON is signed before PDF metadata is added, so the signature is
+not a hash of the changing PDF byte stream. Verification checks the canonical
+digest, trusted public-key fingerprint, Ed25519 signature, visible report ID,
+control statuses, and visible SHA-256 values.
+
+Provision a key pair on the host through your approved key-management process.
+For standalone manual app launches only, OpenSSL can create one:
+
+```bash
+mkdir -p certs
+chmod 700 certs
+openssl genpkey -algorithm Ed25519 -out certs/revivor_signing_private.pem
+chmod 600 certs/revivor_signing_private.pem
+openssl pkey -in certs/revivor_signing_private.pem -pubout -out certs/revivor_signing_public.pem
+export REVIVOR_SIGNING_PRIVATE_KEY="$PWD/certs/revivor_signing_private.pem"
+export REVIVOR_SIGNING_PUBLIC_KEY="$PWD/certs/revivor_signing_public.pem"
+.venv/bin/playwright install chromium
+```
+
+On a fresh Ubuntu/Debian host, install Chromium's operating-system libraries
+and Playwright's matching browser build for the same Unix account that runs
+FastAPI:
+
+```bash
+.venv/bin/pip install -r test-kit/requirements.txt
+sudo .venv/bin/python -m playwright install-deps chromium
+.venv/bin/python -m playwright install chromium
+```
+
+`playwright install-deps` supplies shared libraries such as `libnspr4` and
+fonts; `playwright install chromium` downloads the compatible headless
+Chromium/Chrome-for-Testing binaries into that account's Playwright cache.
+The app links these automatically through `playwright.chromium.launch()`.
+Ubuntu's `chromium-browser` apt package is a Snap transition package rather
+than a standalone Chromium binary, so use Playwright's browser installer here.
+
+The application does not create, replace, or silently rotate signing keys.
+Keep the private key out of source control and backups intended for auditors;
+distribute the trusted public key through an authenticated channel. Set
+`REVIVOR_REPORT_OUTPUT_DIR` to change the default local `reports/` output folder.
+Verify either file with:
+
+```bash
+./verify_report.py reports/report_<report_id>.pdf
+./verify_report.py reports/report_<report_id>.evidence.json
+```
+
+The matching API accepts a PDF or evidence bundle as multipart form field
+`file` at `POST /api/v1/verify-report`. A valid signature alone does not make
+the report a regulatory certification.
 
 **Audit Submission Workflow:** Non-technical leaders use the Plain-English Executive PDF to understand system health and regulatory alignment. Submit it together with the Technical Report (`.md` or Technical PDF) as supporting evidence during formal compliance audits. A formal auditor or qualified compliance professional must verify statutory applicability and independent certification status.
 
-The quarantine listener asynchronously delays each request by 1.5 seconds by default. Set `REVIVOR_QUARANTINE_DELAY_SECONDS` to a value from `0` to `30` before starting `run_demo.sh` to adjust the tarpit delay. Its loopback HTTP endpoint is `http://127.0.0.1:3001/api/captures`; the dashboard reads it through the local FastAPI service. Captures contain the source path, method, truncated User-Agent, body SHA-256, and unique canary token; only the latest 500 records are retained.
+The quarantine listener asynchronously delays each request by 1.5 seconds by default. Set `REVIVOR_QUARANTINE_DELAY_SECONDS` to a value from `0` to `30` before starting `./revivor` to adjust the tarpit delay. Its loopback HTTP endpoint is `http://127.0.0.1:3001/api/captures`; the dashboard reads it through the local FastAPI service. Captures contain the source path, method, truncated User-Agent, body SHA-256, and unique canary token; only the latest 500 records are retained.
 
 ### Start the dashboard by itself
 
@@ -202,7 +287,7 @@ This standalone listener uses loopback HTTP. Open:
 http://127.0.0.1:8000/dashboard
 ```
 
-For the full experience, run `./run_demo.sh` and open `http://127.0.0.1:10000/dashboard`. WSL users can open that URL in Windows or run:
+For the full experience, run `./revivor` and open `http://127.0.0.1:10000/dashboard`. WSL users can open that URL in Windows or run:
 
 ```bash
 explorer.exe http://localhost:10000/dashboard
@@ -283,6 +368,38 @@ build error rather than a silently inactive sensor. The sensor does not send
 process-wide `SIGKILL`; configured denials return `-EPERM` from the relevant
 LSM hook.
 
+Current `rust-agent` development work includes macOS and Windows sensor
+adapters using the same normalized telemetry features and `/health` response
+(`sensor_backend` identifies the selected adapter; `ebpf_loaded` remains as a
+compatibility field). macOS exec enforcement requires the Endpoint Security
+entitlement, root privileges, and user approval. Windows ETW observation can
+require Administrator privileges; WFP outbound blocking requires an elevated
+token. When native permissions are unavailable, the daemon reports degraded
+sensor status while keeping its HTTP and ONNX APIs available.
+
+### Cross-platform sensor work and verification status
+
+This section records work in progress and is not a claim that the adapters are
+already part of a released build.
+
+- Linux: `cargo check --manifest-path rust-agent/Cargo.toml` and the Rust agent
+  test suite pass on the Linux host.
+- Windows GNU: the adapter passed `cargo check` for
+  `x86_64-pc-windows-gnu` using MinGW. ONNX Runtime does not provide a binary
+  for that target, so the cross-check temporarily used the dynamic-loading
+  feature; the production manifest was restored afterward. This validates Rust
+  compilation, not a runnable Windows build or WFP behavior.
+- Windows MSVC and macOS: not cross-checked here. MSVC validation requires the
+  Windows MSVC build tools; macOS validation requires Apple's SDK. Run those
+  checks on native Windows and macOS CI runners. Platform-specific sensor tests
+  also need to be run on their respective native hosts.
+
+To compile the release daemon, Proxy-Wasm module, and eBPF object and then
+refresh the root integrity baseline, run `./scripts/build_and_manifest.sh`.
+The hook stops with a non-zero exit if any required component cannot be found.
+Do not use the generated local hashes as trusted publisher signatures; protect
+the manifest and refresh it only from an approved build process.
+
 ## Phase 3: Envoy Proxy-Wasm Edge Filter
 
 Envoy listens on `127.0.0.1:10000` and forwards to the primary local service at
@@ -329,7 +446,7 @@ envoy -c envoy-wasm/envoy.yaml
 The configured clusters are primary `127.0.0.1:8000`, quarantine
 `127.0.0.1:3001`, and the Rust agent `127.0.0.1:8181`. The loopback quarantine
 responder adds `x-revivor-quarantine: true` so audits can distinguish a real
-quarantine reroute from a normal upstream response. `run_demo.sh` starts the
+quarantine reroute from a normal upstream response. `./revivor` starts the
 upstreams before Envoy. The listener and admin interface are
 loopback-only. Do not expose the unauthenticated rules API to untrusted
 networks.
@@ -445,7 +562,7 @@ envoy --mode validate -c envoy-wasm/envoy.yaml
 
 Before attaching eBPF programs, the Rust agent checks that tracefs and
 securityfs are mounted. If either is missing, it attempts to mount it
-automatically. `run_demo.sh` performs the same checks with `sudo`. The agent
+automatically. `./revivor` performs the same checks with `sudo`. The agent
 must run as root or have `CAP_SYS_ADMIN`; it reports an explicit startup error
 if it cannot mount the filesystems or if syscall tracepoints are unavailable.
 This avoids requiring a manual tracefs mount after a WSL2 reboot.

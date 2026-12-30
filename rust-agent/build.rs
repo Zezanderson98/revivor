@@ -4,6 +4,10 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
+        return;
+    }
+
     println!("cargo:rerun-if-changed=../ebpf-sensor/revivor.bpf.c");
     println!("cargo:rerun-if-changed=../ebpf-sensor/vmlinux.h");
 

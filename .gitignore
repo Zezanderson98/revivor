@@ -17,6 +17,7 @@ venv/
 *.csv
 logs/
 audit_report.md
+reports/
 certs/
 *.pem
 *.key

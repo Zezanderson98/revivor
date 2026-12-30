@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import math
+import os
 import re
+import shutil
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from html import escape, unescape
+from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -44,24 +50,290 @@ REPORT_ATTRIBUTION = (
     "(100% Local Verification • Zero External Cloud Telemetry)."
 )
 AUDIT_SUBMISSION_GUIDANCE = (
-    "How to Use These Reports for Compliance: Non-technical leaders (clinic directors, "
-    "founders, board members) use this Plain-English Report to clearly understand system "
-    "health and regulatory alignment, and submit it together with the Technical Report "
-    "(.md or Technical PDF) as supporting evidence during formal compliance audits."
+    "Technical assessors, security engineers, and external auditors should use this "
+    "Technical Compliance Evidence Report alongside the Executive / Plain-English Summary "
+    "and organizational security policies as supporting technical evidence during "
+    "compliance reviews."
 )
+REQUIRED_STACK_COMPONENTS = (
+    "Envoy binary",
+    "Proxy-Wasm filter module",
+    "eBPF LSM object",
+    "Rust + moka Healing Daemon binary",
+    "Local ONNX Drift Engine model",
+)
+GENERATED_MANIFEST_COMPONENTS = {
+    "envoy_proxy": "Envoy binary",
+    "healing_daemon": "Rust + moka Healing Daemon binary",
+    "proxy_wasm_filter": "Proxy-Wasm filter module",
+    "ebpf_lsm_program": "eBPF LSM object",
+    "onnx_drift_model": "Local ONNX Drift Engine model",
+}
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_INTEGRITY_MANIFEST = PROJECT_ROOT / "integrity_manifest.json"
+SHA256_TEXT_RE = re.compile(r"\b[a-fA-F0-9]{64}\b")
 
 
-async def _measure_latency(client: httpx.AsyncClient, url: str) -> list[float]:
-    samples: list[float] = []
-    for _ in range(20):
-        started = time.perf_counter()
+def collect_stack_integrity(
+    manifest_path: Path | str | None = None,
+    project_root: Path | str = PROJECT_ROOT,
+) -> list[dict[str, str | bool]]:
+    configured_manifest = manifest_path or os.environ.get(
+        "REVIVOR_INTEGRITY_MANIFEST", str(DEFAULT_INTEGRITY_MANIFEST)
+    )
+    manifest_file = Path(configured_manifest)
+    if not manifest_file.is_absolute():
+        manifest_file = Path(project_root) / manifest_file
+    with manifest_file.open(encoding="utf-8") as source:
+        manifest = json.load(source)
+
+    artifacts = manifest.get("artifacts") if isinstance(manifest, dict) else None
+    if isinstance(artifacts, dict):
+        configured_artifacts = []
+        for name, artifact in artifacts.items():
+            if not isinstance(artifact, dict):
+                configured_artifacts.append(artifact)
+                continue
+            configured_artifacts.append(
+                {
+                    **artifact,
+                    "component": GENERATED_MANIFEST_COMPONENTS.get(name, name),
+                }
+            )
+        artifacts = configured_artifacts
+    if not isinstance(artifacts, list):
+        raise ValueError("Integrity manifest must contain an artifacts list or object")
+
+    components: set[str] = set()
+    required_components: set[str] = set()
+    records: list[dict[str, str | bool]] = []
+    for artifact in artifacts:
+        if not isinstance(artifact, dict):
+            raise ValueError("Each integrity manifest artifact must be an object")
+        component = artifact.get("component")
+        configured_path = artifact.get("path")
+        expected_digest = artifact.get("expected_sha256")
+        required = artifact.get("required", True)
+        if not isinstance(component, str) or not component.strip():
+            raise ValueError("Each integrity artifact needs a component name")
+        if component in components:
+            raise ValueError(f"Duplicate integrity manifest component: {component}")
+        if not isinstance(configured_path, str) or not configured_path.strip():
+            raise ValueError(f"Integrity artifact {component} needs a file path")
+        if expected_digest is not None and not isinstance(expected_digest, str):
+            raise ValueError(f"Expected SHA-256 for {component} must be a string or null")
+        if not isinstance(required, bool):
+            raise ValueError(f"Required flag for {component} must be boolean")
+        components.add(component)
+        if required:
+            required_components.add(component)
+        expected_digest = expected_digest.strip().lower() if expected_digest else ""
+        if expected_digest and not re.fullmatch(r"[a-f0-9]{64}", expected_digest):
+            raise ValueError(f"Expected SHA-256 for {component} must contain 64 hex characters")
+
+        artifact_path = Path(configured_path)
+        resolved_path = (
+            artifact_path
+            if artifact_path.is_absolute()
+            else Path(project_root) / artifact_path
+        )
+        if not artifact_path.is_absolute() and not resolved_path.exists():
+            executable_path = shutil.which(configured_path)
+            if executable_path:
+                resolved_path = Path(executable_path)
+
+        computed_digest = ""
+        detail = ""
+        if not resolved_path.is_file():
+            status = "MISSING"
+            detail = "Artifact file not found"
+        else:
+            digest = hashlib.sha256()
+            with resolved_path.open("rb") as artifact_file:
+                for chunk in iter(lambda: artifact_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            computed_digest = digest.hexdigest()
+            if not expected_digest:
+                status = "MISSING"
+                detail = "Expected SHA-256 is not configured in the manifest"
+            elif computed_digest == expected_digest:
+                status = "VERIFIED"
+                detail = "Computed digest matches the manifest"
+            else:
+                status = "MISMATCH"
+                detail = "Computed digest does not match the manifest"
+
+        records.append(
+            {
+                "component": component,
+                "file_path": str(resolved_path),
+                "expected_sha256": expected_digest or "Not configured",
+                "computed_sha256": computed_digest or "Unavailable",
+                "status": status,
+                "detail": detail,
+                "required": required,
+            }
+        )
+
+    missing_components = set(REQUIRED_STACK_COMPONENTS) - required_components
+    if missing_components:
+        raise ValueError(
+            "Integrity manifest is missing required core components: "
+            + ", ".join(sorted(missing_components))
+        )
+    return records
+
+
+def verify_stack_integrity_at_report_time(
+    startup_integrity_status: dict,
+) -> list[dict[str, str | bool]]:
+    startup_records = startup_integrity_status.get("artifacts")
+    if not isinstance(startup_records, list):
+        raise ValueError("Startup integrity state has no artifact records")
+
+    baseline_by_component = {
+        record.get("component"): record
+        for record in startup_records
+        if isinstance(record, dict)
+    }
+    component_names = [
+        record["component"]
+        for record in startup_records
+        if isinstance(record, dict) and isinstance(record.get("component"), str)
+    ]
+    component_names.extend(
+        component
+        for component in REQUIRED_STACK_COMPONENTS
+        if component not in component_names
+    )
+    records: list[dict[str, str | bool]] = []
+    for component in component_names:
+        baseline = baseline_by_component.get(component)
+        if baseline is None:
+            baseline = {
+                "component": component,
+                "file_path": "Not configured",
+                "expected_sha256": "Not configured",
+                "required": True,
+            }
+        path_text = str(baseline.get("file_path") or "")
+        path = Path(path_text)
+        expected_digest = str(baseline.get("expected_sha256") or "").lower()
+        if not path.is_file():
+            status = "MISSING"
+            computed_digest = "Unavailable"
+            detail = "Artifact file not found at report generation"
+        else:
+            digest = hashlib.sha256()
+            with path.open("rb") as artifact_file:
+                for chunk in iter(lambda: artifact_file.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            computed_digest = digest.hexdigest()
+            if not re.fullmatch(r"[a-f0-9]{64}", expected_digest):
+                status = "MISSING"
+                detail = "Startup manifest has no valid expected SHA-256"
+            elif computed_digest == expected_digest:
+                status = "VERIFIED"
+                detail = "Report-time digest matches the startup baseline"
+            else:
+                status = "MISMATCH"
+                detail = "Report-time digest differs from the startup baseline"
+        records.append(
+            {
+                "component": component,
+                "file_path": path_text or "Not configured",
+                "expected_sha256": expected_digest or "Not configured",
+                "computed_sha256": computed_digest,
+                "status": status,
+                "detail": detail,
+                "required": baseline.get(
+                    "required", component in REQUIRED_STACK_COMPONENTS
+                ),
+            }
+        )
+
+    manifest_path = startup_integrity_status.get("manifest_path")
+    startup_manifest_digest = startup_integrity_status.get("manifest_sha256")
+    if manifest_path and startup_manifest_digest:
         try:
-            response = await client.get(url)
-            response.raise_for_status()
-        except httpx.HTTPError:
-            continue
-        samples.append((time.perf_counter() - started) * 1000)
-    return samples
+            current_manifest_digest = hashlib.sha256(
+                Path(manifest_path).read_bytes()
+            ).hexdigest()
+        except FileNotFoundError:
+            current_manifest_digest = ""
+        if current_manifest_digest != startup_manifest_digest:
+            for record in records:
+                record["status"] = "MISMATCH"
+                record["detail"] = (
+                    "Integrity manifest is missing or changed after application startup"
+                )
+    return records
+
+
+async def run_concurrency_benchmark(
+    url: str,
+    total_requests: int = 500,
+    concurrency: int = 25,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict:
+    if total_requests < 1:
+        raise ValueError("total_requests must be greater than zero")
+    if concurrency < 1:
+        raise ValueError("concurrency must be greater than zero")
+
+    timeout = httpx.Timeout(10.0)
+    limits = httpx.Limits(
+        max_connections=concurrency,
+        max_keepalive_connections=concurrency,
+    )
+    async with httpx.AsyncClient(
+        timeout=timeout,
+        limits=limits,
+        trust_env=False,
+        follow_redirects=False,
+        transport=transport,
+    ) as client:
+        semaphore = asyncio.Semaphore(concurrency)
+
+        async def request_once() -> tuple[float | None, bool]:
+            async with semaphore:
+                started = time.perf_counter()
+                try:
+                    response = await client.get(url)
+                except httpx.HTTPError:
+                    return None, False
+                latency_ms = (time.perf_counter() - started) * 1000
+                return latency_ms, 200 <= response.status_code < 300
+
+        await asyncio.gather(*(request_once() for _ in range(20)))
+
+        started = time.perf_counter()
+        results = await asyncio.gather(
+            *(request_once() for _ in range(total_requests))
+        )
+        elapsed_seconds = time.perf_counter() - started
+
+    latency_samples = [latency for latency, _ in results if latency is not None]
+    successful_requests = sum(success for _, success in results)
+    error_count = total_requests - successful_requests
+    percentiles = {
+        f"p{percentile}": _percentile(latency_samples, percentile)
+        for percentile in (50, 90, 95, 99)
+    }
+    return {
+        "status": "complete",
+        "total_requests": total_requests,
+        "concurrency": concurrency,
+        "warmup_requests": 20,
+        "elapsed_seconds": elapsed_seconds,
+        "latency_samples_ms": latency_samples,
+        "percentiles_ms": percentiles,
+        "successful_requests": successful_requests,
+        "success_rate_percent": successful_requests / total_requests * 100,
+        "error_count": error_count,
+        "throughput_rps": total_requests / elapsed_seconds if elapsed_seconds else None,
+    }
 
 
 def _percentile(samples: list[float], percentile: int) -> float | None:
@@ -77,7 +349,11 @@ async def generate_unified_report(
     audit: dict | None,
     drill: dict | None,
     firmware_verification: dict | None,
-) -> dict[str, str]:
+    startup_integrity_status: dict | None = None,
+    manifest_path: Path | str | None = None,
+    benchmark_results: tuple[dict, dict] | None = None,
+    include_benchmarks: bool = True,
+) -> dict[str, object]:
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(2.0),
         trust_env=False,
@@ -85,40 +361,97 @@ async def generate_unified_report(
     ) as client:
         stack_payload = await engine._query_stack(client)
         captures = await engine._query_sinkhole_captures(client)
-        baseline_samples, protected_samples = await asyncio.gather(
-            _measure_latency(client, BASELINE_URL),
-            _measure_latency(client, PROTECTED_URL),
+    if startup_integrity_status is not None:
+        stack_integrity = await asyncio.to_thread(
+            verify_stack_integrity_at_report_time,
+            startup_integrity_status,
         )
+    elif manifest_path is None:
+        stack_integrity = await asyncio.to_thread(collect_stack_integrity)
+    else:
+        stack_integrity = await asyncio.to_thread(
+            collect_stack_integrity, manifest_path
+        )
+    if benchmark_results is not None:
+        baseline_benchmark, protected_benchmark = benchmark_results
+    elif include_benchmarks:
+        baseline_benchmark = await run_concurrency_benchmark(BASELINE_URL)
+        protected_benchmark = await run_concurrency_benchmark(PROTECTED_URL)
+    else:
+        baseline_benchmark = _unavailable_benchmark()
+        protected_benchmark = _unavailable_benchmark()
 
     snapshot = {
         "stack": engine._stack_summary(stack_payload),
         "health": stack_payload.get("health") or {},
         "events": stack_payload.get("events") or [],
         "captures": captures,
-        "baseline_latency_ms": (
-            sum(baseline_samples) / len(baseline_samples) if baseline_samples else None
-        ),
-        "protected_latency_ms": (
-            sum(protected_samples) / len(protected_samples)
-            if protected_samples
-            else None
-        ),
-        "baseline_latency_samples": baseline_samples,
-        "protected_latency_samples": protected_samples,
-        "baseline_throughput_rps": _throughput(baseline_samples),
-        "protected_throughput_rps": _throughput(protected_samples),
+        "stack_integrity": stack_integrity,
+        "startup_integrity": startup_integrity_status,
+        "baseline_benchmark": baseline_benchmark,
+        "protected_benchmark": protected_benchmark,
+        "baseline_latency_ms": _mean(baseline_benchmark["latency_samples_ms"]),
+        "protected_latency_ms": _mean(protected_benchmark["latency_samples_ms"]),
+        "baseline_latency_samples": baseline_benchmark["latency_samples_ms"],
+        "protected_latency_samples": protected_benchmark["latency_samples_ms"],
+        "baseline_throughput_rps": baseline_benchmark["throughput_rps"],
+        "protected_throughput_rps": protected_benchmark["throughput_rps"],
     }
-    markdown = render_technical_markdown(snapshot, audit, drill, firmware_verification)
+    report_id = str(uuid4())
+    generated_utc = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    markdown = render_technical_markdown(
+        snapshot,
+        audit,
+        drill,
+        firmware_verification,
+        report_id=report_id,
+        generated_utc=generated_utc,
+    )
+    control_statuses = {}
+    for line in markdown.splitlines():
+        if not line.startswith("| REV-"):
+            continue
+        columns = [column.strip() for column in line.strip("|").split("|")]
+        if len(columns) >= 4 and columns[3] in {"PASS", "WARN", "FAIL"}:
+            control_statuses[columns[0]] = columns[3]
+    evidence_payload = {
+        "schema_version": "1.0",
+        "report_id": report_id,
+        "generated_utc": generated_utc,
+        "visible_content": {
+            "report_id": report_id,
+            "control_statuses": control_statuses,
+            "sha256_hashes": sorted(SHA256_TEXT_RE.findall(markdown)),
+        },
+    }
     return {
         "html": render_plain_english_html(snapshot, audit, drill, firmware_verification),
         "markdown": markdown,
         "technical_html": _render_technical_markdown_html(markdown),
+        "report_id": report_id,
+        "generated_utc": generated_utc,
+        "evidence_payload": evidence_payload,
     }
 
 
-def _throughput(samples: list[float]) -> float | None:
-    elapsed = sum(samples) / 1000
-    return len(samples) / elapsed if elapsed > 0 else None
+def _mean(samples: list[float]) -> float | None:
+    return sum(samples) / len(samples) if samples else None
+
+
+def _unavailable_benchmark() -> dict:
+    return {
+        "status": "unavailable",
+        "total_requests": None,
+        "concurrency": None,
+        "warmup_requests": None,
+        "elapsed_seconds": None,
+        "latency_samples_ms": [],
+        "percentiles_ms": {"p50": None, "p90": None, "p95": None, "p99": None},
+        "successful_requests": None,
+        "success_rate_percent": None,
+        "error_count": None,
+        "throughput_rps": None,
+    }
 
 
 def _md(value: object) -> str:
@@ -159,7 +492,11 @@ def _latest_scored_event(events: list) -> dict | None:
 
 
 def _latency(value: float | None) -> str:
-    return f"{value:.2f} ms average (3 local requests)" if value is not None else "Unavailable"
+    return (
+        f"{value:.2f} ms average (report-time samples)"
+        if value is not None
+        else "Unavailable"
+    )
 
 
 def _rules(stack: dict) -> list[tuple[str, str, str, str]]:
@@ -195,6 +532,73 @@ def _method_path(capture: dict) -> str:
         for value in (capture.get("method"), capture.get("source_path"))
         if value
     ) or "Not reported"
+
+
+def _format_metric(value: object, suffix: str = "") -> str:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:.2f}{suffix}"
+    if value is None or value == "Unavailable":
+        return "Unavailable"
+    return f"{value}{suffix}"
+
+
+def _capture_window(captures: list[dict]) -> str:
+    timestamps: list[datetime] = []
+    for capture in captures:
+        raw_timestamp = capture.get("timestamp")
+        if not isinstance(raw_timestamp, str):
+            continue
+        try:
+            parsed = datetime.fromisoformat(raw_timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        timestamps.append(parsed.astimezone(timezone.utc))
+    if not timestamps:
+        return "Unavailable"
+    first, last = min(timestamps), max(timestamps)
+    return f"{first.isoformat(timespec='seconds')} to {last.isoformat(timespec='seconds')}"
+
+
+def _capture_summary_rows(captures_data: tuple[int, list[dict]] | None) -> str:
+    if captures_data is None:
+        return "| Total probes captured | Unavailable — live sinkhole telemetry was not returned |"
+    total, captures = captures_data
+    retained_estimate = min(total, 500)
+    user_agents = Counter(
+        str(capture.get("user_agent") or "Not reported") for capture in captures
+    )
+    user_agent_summary = "; ".join(
+        f"{agent}: {count}" for agent, count in sorted(user_agents.items())
+    ) or "No returned records"
+    hashes = {
+        str(capture["body_sha256"])
+        for capture in captures
+        if isinstance(capture.get("body_sha256"), str) and capture["body_sha256"]
+    }
+    empty_body_hash = (
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    )
+    empty_body_count = sum(
+        capture.get("body_sha256") == empty_body_hash for capture in captures
+    )
+    rows = (
+        ("Total probes captured", f"{total} cumulative since sinkhole start"),
+        (
+            "Retention status",
+            f"In-memory cap: 500 records; approximately {retained_estimate} currently retained. "
+            f"This report includes {len(captures)} latest record(s), up to the 100-record query limit.",
+        ),
+        ("Capture time window (UTC)", _capture_window(captures)),
+        ("Breakdown by User-Agent", user_agent_summary),
+        (
+            "Payload integrity",
+            f"{len(hashes)} unique SHA-256 hash(es) among returned records; expected empty-payload "
+            f"hash observed {empty_body_count} time(s): `{empty_body_hash}`.",
+        ),
+    )
+    return "\n".join(f"| {_md(label)} | {_md(value)} |" for label, value in rows)
 
 
 def _markdown_captures(payload: dict | None) -> str:
@@ -264,14 +668,18 @@ def _html_captures(payload: dict | None) -> str:
 
 def _session_survival(audit_metrics: dict | None, drill_metrics: dict | None) -> str:
     if drill_metrics:
+        rate = _format_metric(
+            drill_metrics.get("legitimate_session_survival_rate"), "%"
+        )
         return (
-            f"{drill_metrics.get('legitimate_session_survival_rate', 'Unavailable')}% "
+            f"{rate} "
             f"({drill_metrics.get('sessions_survived', 'Unavailable')}/"
             f"{drill_metrics.get('sessions_attempted', 'Unavailable')}) in latest 50-session drill"
         )
     if audit_metrics:
+        rate = _format_metric(audit_metrics.get("session_survival_rate"), "%")
         return (
-            f"{audit_metrics.get('session_survival_rate', 'Unavailable')}% "
+            f"{rate} "
             f"({audit_metrics.get('successful_session_requests', 'Unavailable')}/"
             f"{audit_metrics.get('session_request_count', 'Unavailable')}) in latest audit"
         )
@@ -282,10 +690,10 @@ def _drill_markdown(drill: dict | None, metrics: dict | None) -> str:
     if metrics:
         probe = metrics.get("kernel_probe") or {}
         return f"""- **Status:** Complete
-- **Legitimate session survival:** {metrics.get("legitimate_session_survival_rate", "Unavailable")}% ({metrics.get("sessions_survived", "Unavailable")}/{metrics.get("sessions_attempted", "Unavailable")})
+- **Legitimate session survival:** {_format_metric(metrics.get("legitimate_session_survival_rate"), "%")} ({metrics.get("sessions_survived", "Unavailable")}/{metrics.get("sessions_attempted", "Unavailable")})
 - **Edge flood containment:** {metrics.get("marked_quarantine_responses", "Unavailable")} marked quarantine responses from {metrics.get("edge_requests_sent", "Unavailable")} requests
 - **Kernel probe:** event observed={probe.get("event_observed", "Unavailable")}; LSM denial verified={probe.get("denial_verified", "Unavailable")}; parent alive={probe.get("parent_alive", "Unavailable")}
-- **Total recovery time:** {metrics.get("total_recovery_time_ms", "Unavailable")} ms
+- **Total recovery time:** {_format_metric(metrics.get("total_recovery_time_ms"), " ms")}
 - **Normal Envoy requests:** {metrics.get("normal_requests_succeeded", "Unavailable")}/{metrics.get("normal_requests_attempted", "Unavailable")} succeeded"""
     status = drill.get("status") if isinstance(drill, dict) else None
     return (
@@ -553,12 +961,200 @@ def _performance_rows(snapshot: dict, key: str) -> str:
     )
 
 
+def _benchmark_success_display(benchmark: dict | None) -> str:
+    if not isinstance(benchmark, dict) or benchmark.get("status") == "unavailable":
+        return "Unavailable"
+    success_rate = benchmark.get("success_rate_percent")
+    successful = benchmark.get("successful_requests")
+    total = benchmark.get("total_requests")
+    if (
+        not isinstance(success_rate, (int, float))
+        or isinstance(success_rate, bool)
+        or not isinstance(successful, int)
+        or isinstance(successful, bool)
+        or not isinstance(total, int)
+        or isinstance(total, bool)
+    ):
+        return "Unavailable"
+    return f"{success_rate:.2f}% ({successful}/{total})"
+
+
+def _benchmark_duration_display(benchmark: dict | None) -> str:
+    if not isinstance(benchmark, dict) or benchmark.get("status") == "unavailable":
+        return "Unavailable"
+    return _format_metric(benchmark.get("elapsed_seconds"), " s")
+
+
+def _benchmark_percentile(benchmark: dict | None, percentile: int) -> float | None:
+    if not isinstance(benchmark, dict):
+        return None
+    percentiles = benchmark.get("percentiles_ms")
+    value = percentiles.get(f"p{percentile}") if isinstance(percentiles, dict) else None
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _browser_artifact_evidence(
+    verification: dict | None,
+) -> dict[str, str | bool]:
+    if not isinstance(verification, dict):
+        return {
+            "filename": "Not submitted",
+            "computed_sha256": "Not available",
+            "expected_sha256": "Not supplied",
+            "status": "No external client artifact submitted during this run",
+            "submitted": False,
+            "verified": False,
+        }
+
+    filename = str(verification.get("fileName") or "Unknown")
+    computed = str(verification.get("hash") or "").lower()
+    expected_value = verification.get("expectedHash")
+    expected = str(expected_value).lower() if expected_value else ""
+    digest_pattern = r"[a-f0-9]{64}"
+    if not re.fullmatch(digest_pattern, computed):
+        status = "MISMATCH — computed SHA-256 is missing or invalid"
+        verified = False
+    elif not expected:
+        status = "UNVERIFIED — no expected SHA-256 was supplied"
+        verified = False
+    elif not re.fullmatch(digest_pattern, expected):
+        status = "MISMATCH — expected SHA-256 is invalid"
+        verified = False
+    elif computed == expected:
+        status = "VERIFIED"
+        verified = True
+    else:
+        status = "MISMATCH"
+        verified = False
+    return {
+        "filename": filename,
+        "computed_sha256": computed or "Unavailable",
+        "expected_sha256": expected or "Not supplied",
+        "status": status,
+        "submitted": True,
+        "verified": verified,
+    }
+
+
+def _stack_integrity_records(snapshot: dict) -> list[dict]:
+    records = snapshot.get("stack_integrity")
+    by_component = {
+        record.get("component"): record
+        for record in records
+        if isinstance(record, dict)
+    } if isinstance(records, list) else {}
+    startup_integrity = snapshot.get("startup_integrity")
+    startup_records = (
+        startup_integrity.get("artifacts")
+        if isinstance(startup_integrity, dict)
+        else None
+    )
+    startup_by_component = {
+        record.get("component"): record
+        for record in startup_records
+        if isinstance(record, dict)
+    } if isinstance(startup_records, list) else {}
+    normalized = []
+    for component in REQUIRED_STACK_COMPONENTS:
+        record = by_component.get(component)
+        if not record:
+            record = {
+                "component": component,
+                "file_path": "Not configured",
+                "expected_sha256": "Not configured",
+                "computed_sha256": "Unavailable",
+                "status": "MISSING",
+                "detail": "Required core component has no integrity record",
+                "required": True,
+            }
+        else:
+            record = dict(record)
+        startup_record = startup_by_component.get(component)
+        record["startup_computed_sha256"] = (
+            startup_record.get("computed_sha256", "Unavailable")
+            if startup_record
+            else "Unavailable"
+        )
+        record["startup_status"] = (
+            startup_record.get("status", "Unavailable")
+            if startup_record
+            else "Not captured"
+        )
+        if startup_record and (
+            record.get("file_path") != startup_record.get("file_path")
+            or str(record.get("expected_sha256", "")).lower()
+            != str(startup_record.get("expected_sha256", "")).lower()
+        ):
+            record["status"] = "MISMATCH"
+            record["detail"] = (
+                "Manifest path or expected SHA-256 changed after application startup"
+            )
+        normalized.append(record)
+    if isinstance(records, list):
+        normalized.extend(
+            dict(record)
+            for record in records
+            if isinstance(record, dict)
+            and record.get("component") not in REQUIRED_STACK_COMPONENTS
+        )
+    return normalized
+
+
+def _integrity_control_result(
+    stack_records: list[dict], browser_evidence: dict[str, str | bool]
+) -> str:
+    required = [
+        record
+        for record in stack_records
+        if record.get("required") is True
+    ]
+    required_by_name = {
+        record.get("component"): record for record in required
+    }
+    if not required or any(
+        required_by_name.get(component, {}).get(status_field)
+        in {"MISSING", "MISMATCH"}
+        or component not in required_by_name
+        for component in REQUIRED_STACK_COMPONENTS
+        for status_field in ("status", "startup_status")
+    ) or any(record.get("status") in {"MISSING", "MISMATCH"} for record in required):
+        return "FAIL"
+    if browser_evidence["status"].startswith("MISMATCH"):
+        return "FAIL"
+    if not all(
+        record.get(status_field) == "VERIFIED"
+        for record in required
+        for status_field in ("status", "startup_status")
+    ):
+        return "WARN"
+    if browser_evidence["submitted"] and not browser_evidence["verified"]:
+        return "WARN"
+    return "PASS"
+
+
+def _benchmark_count_display(benchmark: dict | None, field: str) -> str:
+    if not isinstance(benchmark, dict) or benchmark.get("status") == "unavailable":
+        return "Unavailable"
+    value = benchmark.get(field)
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else "Unavailable"
+
+
+def _latency_delta_display(
+    baseline: dict | None, protected: dict | None, percentile: int
+) -> str:
+    baseline_value = _benchmark_percentile(baseline, percentile)
+    protected_value = _benchmark_percentile(protected, percentile)
+    if baseline_value is None or protected_value is None:
+        return "Unavailable"
+    return _format_metric(protected_value - baseline_value, " ms")
+
+
 def _survival_for_target(
     audit: dict | None, drill_metrics: dict | None, port: int
 ) -> str:
     if port == 10000 and drill_metrics:
         return (
-            f"{drill_metrics.get('legitimate_session_survival_rate', 'Unavailable')}% "
+            f"{_format_metric(drill_metrics.get('legitimate_session_survival_rate'), '%')} "
             f"({drill_metrics.get('sessions_survived', 'Unavailable')}/"
             f"{drill_metrics.get('sessions_attempted', 'Unavailable')}) in 4-wave drill"
         )
@@ -579,6 +1175,9 @@ def render_technical_markdown(
     audit: dict | None,
     drill: dict | None,
     firmware_verification: dict | None,
+    *,
+    report_id: str | None = None,
+    generated_utc: str | None = None,
 ) -> str:
     stack = snapshot.get("stack") or {}
     health = snapshot.get("health") or {}
@@ -601,36 +1200,116 @@ def render_technical_markdown(
     ) or "| No capture records available | — | — | — | — |"
     audit_metrics = _metrics(audit) or {}
     drill_metrics = _metrics(drill) or {}
-    measured_survival = (
-        drill_metrics.get("legitimate_session_survival_rate")
-        if drill_metrics
-        else audit_metrics.get("session_survival_rate")
+    integrity_records = _stack_integrity_records(snapshot)
+    browser_integrity = _browser_artifact_evidence(firmware_verification)
+    integrity_control_status = _integrity_control_result(
+        integrity_records, browser_integrity
     )
-    availability_result = (
-        _report_status(measured_survival >= 100)
-        if isinstance(measured_survival, (int, float))
-        else "WARN — no completed session sample"
+    stack_integrity_rows = "\n".join(
+        "| "
+        + " | ".join(
+            _md(record.get(field, "Unavailable"))
+            for field in (
+                "component",
+                "file_path",
+                "expected_sha256",
+                "startup_computed_sha256",
+                "startup_status",
+                "computed_sha256",
+                "status",
+                "detail",
+            )
+        )
+        + " |"
+        for record in integrity_records
     )
-    run_id = str(uuid4())
-    generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    baseline_benchmark = snapshot.get("baseline_benchmark")
+    protected_benchmark = snapshot.get("protected_benchmark")
+    benchmark_note = (
+        "Benchmark reflects 500 concurrent HTTP requests across 25 parallel workers "
+        "per endpoint after a 20-request warm-up window. Baseline and protected "
+        "endpoints are benchmarked sequentially; latency percentiles use completed "
+        "HTTP responses, and the success-rate row separately identifies 2xx responses."
+        if isinstance(protected_benchmark, dict)
+        and protected_benchmark.get("status") != "unavailable"
+        else (
+            "Concurrency benchmark was not available when this report was generated. "
+            "Exports do not wait for the background benchmark; rerun the report after "
+            "benchmark telemetry becomes available."
+        )
+    )
+    drill_survival = drill_metrics.get("legitimate_session_survival_rate")
+    protected_success_rate = (
+        protected_benchmark.get("success_rate_percent")
+        if isinstance(protected_benchmark, dict)
+        else None
+    )
+    availability_pass = (
+        isinstance(drill_survival, (int, float))
+        and not isinstance(drill_survival, bool)
+        and drill_survival == 100.0
+        and isinstance(protected_benchmark, dict)
+        and protected_benchmark.get("total_requests") == 500
+        and protected_benchmark.get("concurrency") == 25
+        and isinstance(protected_success_rate, (int, float))
+        and not isinstance(protected_success_rate, bool)
+        and protected_success_rate >= 99.5
+    )
+    availability_result = _report_status(availability_pass)
+    availability_observation = (
+        f"4-wave session survival {_format_metric(drill_survival, '%')}; "
+        f"protected 25-worker request success {_benchmark_success_display(protected_benchmark)}."
+    )
+    run_id = report_id or str(uuid4())
+    generated = generated_utc or datetime.now(timezone.utc).isoformat(timespec="seconds")
     loopback_only = stack.get("loopback_only") is True
-    firmware_status = (
-        firmware_verification.get("outcome", "not_run")
-        if isinstance(firmware_verification, dict)
-        else "not_run"
+    transport_security = stack.get("transport_security") or {}
+    tls_verified = (
+        stack.get("tls_verified") is True
+        or transport_security.get("tls_verified") is True
     )
-    firmware_sha256 = (
-        firmware_verification.get("hash", "Unavailable")
-        if isinstance(firmware_verification, dict)
-        else "Unavailable"
+    mtls_verified = (
+        stack.get("mtls_verified") is True
+        or transport_security.get("mtls_verified") is True
+    )
+    transport_verified = tls_verified and mtls_verified
+    protocol_posture = (
+        "HTTPS with actively verified TLS/mTLS"
+        if transport_verified
+        else "HTTP loopback only; transport encryption and mTLS planned for v0.2"
+    )
+    transport_observation = (
+        "TLS encryption and mTLS client authentication actively verified."
+        if transport_verified
+        else (
+            "Loopback binding verified; unencrypted HTTP active "
+            "(mTLS planned for v0.2)."
+            if loopback_only
+            else "Loopback binding not verified; TLS/mTLS encryption not verified."
+        )
+    )
+    drill_probe = drill_metrics.get("kernel_probe") or {}
+    kernel_event_observed = drill_probe.get("event_observed") is True
+    kernel_control_pass = (
+        stack.get("ebpf_loaded") is True and kernel_event_observed
+    )
+    kernel_observation = (
+        "eBPF agent healthy and a kernel event was observed during the bounded drill."
+        if kernel_control_pass
+        else (
+            "Sensor health verified, but no kernel enforcement event was triggered "
+            "during the bounded drill."
+            if stack.get("ebpf_loaded") is True
+            else "eBPF sensor health was not verified; no kernel event evidence is available."
+        )
     )
     control_rows = [
         (
             "REV-TR-01",
-            "Loopback-only service binding",
-            "Verify demo services listen on 127.0.0.1 and record that HTTP does not encrypt traffic.",
-            _report_status(loopback_only),
-            "E-01 configured loopback listeners; mTLS planned for v0.2",
+            "Transport encryption and workload identity",
+            "Verify TLS encryption and mTLS client authentication are actively established.",
+            _report_status(transport_verified),
+            f"E-01 {transport_observation}",
             "NDPA 2023 s.39; ISO/IEC 27001:2022 A.8.24; SOC 2 CC6.1; HIPAA 164.312(e)(1)",
         ),
         (
@@ -644,25 +1323,25 @@ def render_technical_markdown(
         (
             "REV-KM-03",
             "Kernel monitoring and event logging",
-            "Inspect eBPF sensor status and returned event telemetry.",
-            _report_status(stack.get("ebpf_loaded") is True),
-            "E-05 agent health and event feed",
+            "Verify active eBPF agent health and at least one captured kernel event in the bounded drill.",
+            _report_status(kernel_control_pass),
+            f"E-05 {kernel_observation}",
             "NDPA 2023 s.39; ISO/IEC 27001:2022 A.8.15/A.8.16; SOC 2 CC7.2; HIPAA 164.312(b)",
         ),
         (
             "REV-AV-04",
             "Service availability and session continuity",
-            "Review measured session survival and baseline/protected request samples; PASS requires 100% survival in the sample.",
+            "PASS requires 100% session survival in the 4-wave drill and at least 99.5% HTTP success in the protected 25-worker benchmark.",
             availability_result,
-            "E-06 audit/drill scorecard; E-07 latency sample set",
+            f"E-06 {availability_observation}",
             "NDPA 2023 s.39; ISO/IEC 27001:2022 A.5.30; SOC 2 A1.2; HIPAA 164.308(a)(7)",
         ),
         (
             "REV-SI-05",
             "Software and firmware integrity verification",
-            "Compare a browser-computed SHA-256 digest with the supplied expected value.",
-            _report_status(firmware_status == "verified"),
-            "E-08 browser Web Crypto result",
+            "PASS requires every required host runtime artifact to be VERIFIED at startup and report generation and, when submitted, the external browser artifact to be VERIFIED.",
+            integrity_control_status,
+            "E-08 Table 2A startup and report-time manifest verification; E-09 optional Table 2B browser artifact verification",
             "NDPA 2023 s.24; ISO/IEC 27001:2022 A.8.32; SOC 2 CC8.1; HIPAA 164.312(c)(1)",
         ),
         (
@@ -680,21 +1359,13 @@ def render_technical_markdown(
         + " |"
         for row in control_rows
     )
-    drill_probe = drill_metrics.get("kernel_probe") or {}
     drill_result = (
         f"Status: {drill.get('status', 'not run') if isinstance(drill, dict) else 'not run'}; "
-        f"session survival {drill_metrics.get('legitimate_session_survival_rate', 'unavailable')}%; "
+        f"session survival {_format_metric(drill_metrics.get('legitimate_session_survival_rate'), '%')}; "
         f"trapped captures {drill_metrics.get('requests_trapped_in_chaos_sinkhole', 'unavailable')}; "
-        f"recovery {drill_metrics.get('total_recovery_time_ms', 'unavailable')} ms; "
+        f"recovery {_format_metric(drill_metrics.get('total_recovery_time_ms'), ' ms')}; "
         f"kernel event observed {drill_probe.get('event_observed', 'unavailable')}; "
         f"LSM denial verified {drill_probe.get('denial_verified', 'unavailable')}."
-    )
-    firmware_details = (
-        f"{firmware_status}; file={firmware_verification.get('fileName', 'unknown')}; "
-        f"computed SHA-256={firmware_sha256}; expected SHA-256="
-        f"{firmware_verification.get('expectedHash') or 'not supplied'}"
-        if isinstance(firmware_verification, dict)
-        else "No browser-side integrity check was submitted."
     )
     return f"""# Revivor Technical Compliance Evidence Report
 
@@ -704,10 +1375,11 @@ def render_technical_markdown(
 |---|---|
 | Report ID | `{run_id}` |
 | Timestamp (UTC) | {generated} |
-| Target Host / Environment | localhost loopback; local demo environment |
-| Protocol Posture | HTTP loopback only; transport encryption and mTLS planned for v0.2 |
+| Product Stage | v0.1.0 (Working Prototype) — Local Loopback Environment |
+| Target Host / Environment | localhost loopback; v0.1.0 working prototype environment |
+| Protocol Posture | {protocol_posture} |
 | Classification | Internal — Security Assessment Evidence |
-| Assessment Boundary | Local Revivor demo components and loopback probes only |
+| Assessment Boundary | Local Revivor v0.1.0 working prototype components and loopback probes only |
 
 ## 1. Executive Assessment and Scope
 
@@ -718,19 +1390,23 @@ This technical evidence report records observed results and configured transport
 | Verification | Observed result | Evidence |
 |---|---|---|
 | Listener protocol | HTTP on 127.0.0.1 loopback | E-01 |
-| Service network exposure | {"PASS — demo services bind to loopback only" if loopback_only else "WARN — loopback-only binding was not confirmed"} | E-01 |
-| Transport encryption and mutual authentication | WARN — HTTP traffic is not encrypted and no client certificates are used; mTLS is planned for v0.2 | E-01 |
-| Firmware/software SHA-256 integrity | {_md(firmware_details)} | E-08 |
+| Service network exposure | {"PASS — working prototype services bind to loopback only" if loopback_only else "WARN — loopback-only binding was not confirmed"} | E-01 |
+| Transport encryption and mutual authentication | {_report_status(transport_verified)} — {_md(transport_observation)} | E-01 |
+### Table 2A: Host Runtime Stack Integrity (Automated Server-Side SHA-256)
 
-Web Crypto digest evidence (computed locally in the browser):
+| Component | File Path | Expected SHA-256 | Startup SHA-256 | Startup Status | Report-Time SHA-256 | Report-Time Status | Verification Note |
+|---|---|---|---|---|---|---|---|
+{stack_integrity_rows}
 
-| File | Computed SHA-256 | Expected SHA-256 | Result |
+### Table 2B: External / Client Artifact Integrity (Browser Web Crypto)
+
+| Filename | Computed SHA-256 | Expected SHA-256 | Result |
 |---|---|---|---|
-| {_md(firmware_verification.get('fileName', 'Not checked') if isinstance(firmware_verification, dict) else 'Not checked')} | {_md(firmware_sha256)} | {_md(firmware_verification.get('expectedHash') or 'Not supplied' if isinstance(firmware_verification, dict) else 'Not supplied')} | {_md(firmware_status)} |
+| {_md(browser_integrity['filename'])} | {_md(browser_integrity['computed_sha256'])} | {_md(browser_integrity['expected_sha256'])} | {_md(browser_integrity['status'])} |
 
 ## 3. Control Effectiveness Matrix
 
-Mappings are informational control cross-references, not legal determinations or attestations. PASS/WARN reflects only the stated test procedure and available evidence.
+Mappings are informational control cross-references, not legal determinations or attestations. PASS/WARN/FAIL reflects only the stated test procedure and available evidence.
 
 | Control ID | Revivor Control | Test Procedure | Observed Result | Evidence Reference | NDPA 2023 / ISO 27001:2022 / SOC 2 TSC / HIPAA Security Rule |
 |---|---|---|---|---|---|
@@ -740,11 +1416,16 @@ Mappings are informational control cross-references, not legal determinations or
 
 | Measure | Baseline HTTP :8000 | Protected HTTP :10000 |
 |---|---:|---:|
+| Requests / concurrency | {_benchmark_count_display(baseline_benchmark, 'total_requests')} requests / {_benchmark_count_display(baseline_benchmark, 'concurrency')} workers | {_benchmark_count_display(protected_benchmark, 'total_requests')} requests / {_benchmark_count_display(protected_benchmark, 'concurrency')} workers |
+| Elapsed benchmark duration | {_benchmark_duration_display(baseline_benchmark)} | {_benchmark_duration_display(protected_benchmark)} |
 | Latency percentiles | {_performance_rows(snapshot, 'baseline')} | {_performance_rows(snapshot, 'protected')} |
-| Throughput (requests/second; serial sample window) | {snapshot.get('baseline_throughput_rps', 'Unavailable') if snapshot.get('baseline_throughput_rps') is not None else 'Unavailable'} | {snapshot.get('protected_throughput_rps', 'Unavailable') if snapshot.get('protected_throughput_rps') is not None else 'Unavailable'} |
+| Concurrent throughput | {_format_metric(snapshot.get('baseline_throughput_rps'), ' req/s')} | {_format_metric(snapshot.get('protected_throughput_rps'), ' req/s')} |
+| HTTP request success rate | {_benchmark_success_display(baseline_benchmark)} | {_benchmark_success_display(protected_benchmark)} |
+| Error / timeout count | {_benchmark_count_display(baseline_benchmark, 'error_count')} | {_benchmark_count_display(protected_benchmark, 'error_count')} |
+| Proxy Latency Overhead (p50 / p95 delta) | — | p50: {_latency_delta_display(baseline_benchmark, protected_benchmark, 50)} / p95: {_latency_delta_display(baseline_benchmark, protected_benchmark, 95)} |
 | Active User Session Survival Rate | {_survival_for_target(audit, drill_metrics, 8000)} | {_survival_for_target(audit, drill_metrics, 10000)} |
 
-Sample size: {len(snapshot.get('baseline_latency_samples') or [])} baseline requests and {len(snapshot.get('protected_latency_samples') or [])} protected requests. Throughput is derived from these serial report-generation requests and is not a concurrency benchmark.
+{benchmark_note}
 
 ## 5. Four-Wave Adversarial Drill Scorecard
 
@@ -754,23 +1435,31 @@ The bounded drill runs loopback-only session checks, a capped anomalous `/ai` re
 
 ## 6. Chaos Sinkhole IOC Log
 
-Captured probes retained locally: {captures_data[0] if captures_data else 'Unavailable'}. Showing {len(captures)} recent records.
+| Summary | Observed result |
+|---|---|
+{_capture_summary_rows(captures_data)}
 
-| Timestamp | Method & Path | User-Agent | Canary Token | Payload SHA-256 |
-|---|---|---|---|---|
-{capture_rows}
+The sinkhole retains up to 500 records in memory. The endpoint queried for this report returns at most the latest 100; Appendix A contains those returned records, not necessarily the complete retention history.
 
 ## 7. Auditor Attestation and Scope Disclaimer
 
-I attest that this document is a technical record of the locally observable test procedures and evidence identified above, generated from the Revivor demo environment at the stated UTC timestamp. The control mappings indicate alignment considerations only. They do not constitute a SOC 2 attestation, ISO/IEC 27001 certification, HIPAA compliance determination, NDPA certification, legal advice, or independent audit opinion. Organizational scope, policies, operating effectiveness, and statutory applicability require separate review by appropriately qualified assessors.
+I attest that this document is a technical record of the locally observable test procedures and evidence identified above, generated from the Revivor v0.1.0 working prototype environment at the stated UTC timestamp. The control mappings indicate alignment considerations only. They do not constitute a SOC 2 attestation, ISO/IEC 27001 certification, HIPAA compliance determination, NDPA certification, legal advice, or independent audit opinion. Organizational scope, policies, operating effectiveness, and statutory applicability require separate review by appropriately qualified assessors.
 
 **Technical attestation:** Revivor automated evidence generator
-**Assessment scope:** Local loopback demo; no third-party system tested
+**Assessment scope:** Local loopback v0.1.0 working prototype; no third-party system tested
 **Report integrity:** Report ID `{run_id}`; generated {generated}
 
 ## 8. Audit Submission Guide
 
 {AUDIT_SUBMISSION_GUIDANCE}
+
+## Appendix A: Chaos Sinkhole Raw IOC Logs
+
+Showing {len(captures)} latest record(s) returned by the sinkhole endpoint (maximum 100 per report request).
+
+| Timestamp | Method & Path | User-Agent | Canary Token | Payload SHA-256 |
+|---|---|---|---|---|
+{capture_rows}
 
 {REPORT_ATTRIBUTION}
 """
@@ -918,7 +1607,7 @@ def render_plain_english_html(
         (
             "HTTP Loopback — TLS/mTLS Planned for v0.2",
             "Local Only — Not Encrypted" if loopback_only else "Binding Needs Review",
-            "The demo services talk over this computer's loopback network. This keeps them off the outside network, but HTTP does not hide messages or check digital ID badges. TLS and mTLS are planned for v0.2.",
+            "The working prototype services talk over this computer's loopback network. This keeps them off the outside network, but HTTP does not hide messages or check digital ID badges. TLS and mTLS are planned for v0.2.",
             loopback_only,
         ),
         (
@@ -995,16 +1684,17 @@ button{{border:0;border-radius:8px;padding:.7rem 1rem;background:#111827;color:#
 <div class="no-print"><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
 <header class="banner"><h1>Your Revivor Safety Check</h1>
 <p>A simple picture of what is working and what may need another look.</p>
+<p><strong>v0.1.0 (Working Prototype) — Local Loopback Environment</strong></p>
 <p>Made: {generated} · Place checked: this computer only</p></header>
 <section class="grid">{tiles}</section>
 <section class="card"><h2>Four-Part Safety Practice</h2><p>{escape(drill_summary)}</p></section>
 {simple_results}
 {compliance_section}
 <section class="callout"><h2>What Went Well</h2>
-<p>{"The demo services use local-only loopback addresses; messages are not encrypted." if loopback_only else "The report could not confirm that all demo services use local-only addresses."} The smart front door, computer guard, and offline watchdog report: {escape('ready' if stack.get('envoy_reachable') and stack.get('ebpf_loaded') and health.get('onnx_loaded') else 'some parts need a check')}.</p>
+<p>{"The working prototype services use local-only loopback addresses; messages are not encrypted." if loopback_only else "The report could not confirm that all working prototype services use local-only addresses."} The smart front door, computer guard, and offline watchdog report: {escape('ready' if stack.get('envoy_reachable') and stack.get('ebpf_loaded') and health.get('onnx_loaded') else 'some parts need a check')}.</p>
 <p>Visitor work survival measured in the latest completed check: {escape(str(survival))}.</p></section>
 <section class="callout next"><h2>Recommended Next Steps</h2>
-<ul><li>Do not send private information over these HTTP demo links. TLS/mTLS is planned for v0.2.</li>
+<ul><li>Do not send private information over these prototype HTTP links. TLS/mTLS is planned for v0.2.</li>
 <li>Run the four-part practice drill again after changing the system.</li>
 <li>If an update fingerprint was not checked, compare it with a value from the trusted maker before installing.</li>
 <li>Ask a qualified auditor or privacy specialist to decide which laws and rules apply to your organization.</li></ul></section>

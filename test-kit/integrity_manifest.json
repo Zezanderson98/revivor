@@ -1,0 +1,34 @@
+{
+  "artifacts": [
+    {
+      "component": "Envoy binary",
+      "path": "envoy",
+      "expected_sha256": null,
+      "required": true
+    },
+    {
+      "component": "Proxy-Wasm filter module",
+      "path": "envoy-wasm/target/wasm32-unknown-unknown/release/revivor_envoy_wasm.wasm",
+      "expected_sha256": null,
+      "required": true
+    },
+    {
+      "component": "eBPF LSM object",
+      "path": "ebpf-sensor/revivor.bpf.o",
+      "expected_sha256": null,
+      "required": true
+    },
+    {
+      "component": "Rust + moka Healing Daemon binary",
+      "path": "rust-agent/target/release/revivor-agent",
+      "expected_sha256": null,
+      "required": true
+    },
+    {
+      "component": "Local ONNX Drift Engine model",
+      "path": "ml-pipeline/models/active_model.onnx",
+      "expected_sha256": null,
+      "required": true
+    }
+  ]
+}

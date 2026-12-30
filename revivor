@@ -1,6 +1,50 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+REVIVOR_VERSION="0.1.0"
+REVIVOR_STAGE="Working Prototype"
+
+usage() {
+  cat <<'EOF'
+Revivor Runtime Security Framework v0.1.0 (Working Prototype)
+
+Usage:
+  ./revivor [start]
+  ./revivor --help
+  ./revivor --version
+
+Start launches the local loopback verification stack.
+EOF
+}
+
+case "${1:-}" in
+  --version|-v)
+    if (( $# != 1 )); then
+      usage >&2
+      exit 2
+    fi
+    printf 'Revivor Runtime Security Framework v%s (%s)\n' "$REVIVOR_VERSION" "$REVIVOR_STAGE"
+    exit 0
+    ;;
+  --help|-h)
+    usage
+    exit 0
+    ;;
+  start)
+    if (( $# != 1 )); then
+      usage >&2
+      exit 2
+    fi
+    ;;
+  '')
+    ;;
+  *)
+    printf 'Unknown command or option: %s\n\n' "$1" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
+
 quarantine_pid=''
 dashboard_pid=''
 agent_pid=''
@@ -34,7 +78,7 @@ cleanup() {
       sleep 0.1
     done
     if kill -0 "$pid" 2>/dev/null; then
-      printf 'Demo service %s did not stop gracefully; forcing shutdown.\n' "$pid" >&2
+      printf 'Working Prototype service %s did not stop gracefully; forcing shutdown.\n' "$pid" >&2
       if [[ "$pid" == "$agent_pid" ]]; then
         sudo -n kill -KILL "$pid" 2>/dev/null || true
       else
@@ -52,10 +96,13 @@ trap 'exit 129' HUP
 
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON="${PYTHON:-$ROOT_DIR/.venv/bin/python}"
-AGENT_BINARY="${REVIVOR_AGENT_BINARY:-$ROOT_DIR/rust-agent/target/release/revivor-agent}"
+AGENT_BINARY="${REVIVOR_AGENT_BINARY:-$ROOT_DIR/target/release/revivor-agent}"
 ENVOY_BINARY="${ENVOY_BINARY:-$(command -v envoy || true)}"
 WASM_MODULE="$ROOT_DIR/envoy-wasm/target/wasm32-unknown-unknown/release/revivor_envoy_wasm.wasm"
 cd "$ROOT_DIR"
+
+printf 'Revivor Runtime Security Framework — v%s (%s)\n' "$REVIVOR_VERSION" "$REVIVOR_STAGE"
+printf 'Mode: Local Loopback Verification (127.0.0.1)\n\n'
 
 if [[ ! -x "$PYTHON" ]]; then
   printf 'Python environment not found: %s\n' "$PYTHON" >&2
@@ -65,15 +112,18 @@ if [[ ! -x "$PYTHON" ]]; then
   exit 1
 fi
 
-if ! "$PYTHON" -c 'import fastapi, httpx, numpy, onnx, uvicorn' >/dev/null 2>&1; then
-  printf 'Demo dependencies are missing. Install them with:\n' >&2
+if ! "$PYTHON" -c 'import cryptography, fastapi, httpx, multipart, numpy, onnx, playwright, pypdf, uvicorn' >/dev/null 2>&1; then
+  printf 'Working Prototype dependencies are missing. Install them with:\n' >&2
   printf '  .venv/bin/pip install -r test-kit/requirements.txt -r ml-pipeline/requirements.txt\n' >&2
   exit 1
 fi
 
+source "$ROOT_DIR/scripts/ensure_signing_keys.sh"
+export REVIVOR_BACKGROUND_BENCHMARK=1
+
 if [[ ! -x "$AGENT_BINARY" ]]; then
   printf 'Rust agent binary not found: %s\n' "$AGENT_BINARY" >&2
-  printf 'Build it with: cargo build --manifest-path rust-agent/Cargo.toml --release\n' >&2
+  printf 'Build it with: cargo build --workspace --release\n' >&2
   exit 1
 fi
 if [[ -z "$ENVOY_BINARY" || ! -x "$ENVOY_BINARY" ]]; then
@@ -92,7 +142,7 @@ port_in_use() {
 
 for port in 3001 8000 8181 9901 10000; do
   if port_in_use "$port"; then
-    printf 'Port %s is already in use; stop its service before starting the demo.\n' "$port" >&2
+    printf 'Port %s is already in use; stop its service before starting Revivor.\n' "$port" >&2
     exit 1
   fi
 done
@@ -121,7 +171,7 @@ wait_for_url() {
   local process_id="$2"
   for _ in {1..50}; do
     if ! kill -0 "$process_id" 2>/dev/null; then
-      printf 'Demo service exited before becoming ready: %s\n' "$url" >&2
+      printf 'Working Prototype service exited before becoming ready: %s\n' "$url" >&2
       return 1
     fi
     if curl --fail --silent "$url" >/dev/null; then
@@ -129,11 +179,14 @@ wait_for_url() {
     fi
     sleep 0.2
   done
-  printf 'Demo service did not become ready: %s\n' "$url" >&2
+  printf 'Working Prototype service did not become ready: %s\n' "$url" >&2
   return 1
 }
 
-sudo -E "$AGENT_BINARY" &
+(
+  unset REVIVOR_SIGNING_PRIVATE_KEY REVIVOR_SIGNING_PUBLIC_KEY
+  sudo -E "$AGENT_BINARY"
+) &
 agent_pid=$!
 wait_for_url "http://127.0.0.1:8181/health" "$agent_pid"
 
@@ -149,7 +202,7 @@ wait_for_url "http://127.0.0.1:3001/api/captures" "$quarantine_pid"
 envoy_pid=$!
 wait_for_url "http://127.0.0.1:10000/" "$envoy_pid"
 
-printf '\nRevivor local demo is running.\n'
+printf '\nRevivor v0.1.0 Working Prototype is running.\n'
 printf 'Dashboard: http://127.0.0.1:10000/dashboard\n'
 printf 'Unprotected baseline: http://127.0.0.1:8000/\n'
 printf 'Revivor protected via Envoy: http://127.0.0.1:10000/\n'

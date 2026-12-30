@@ -1,5 +1,7 @@
 import asyncio
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi.testclient import TestClient
@@ -204,9 +206,14 @@ class AuditEngineTests(unittest.TestCase):
             def get_status(run_id: str) -> dict:
                 return {"reports": {"html": "<!doctype html><html></html>"}}
 
-        with patch.object(dashboard_app, "engine", ReportEngine()):
-            with TestClient(dashboard_app.app) as client:
-                response = client.get("/api/audit/test-run/report.html")
+        with tempfile.TemporaryDirectory() as directory:
+            manifest_path = Path(directory) / "integrity_manifest.json"
+            with patch.object(
+                dashboard_app, "INTEGRITY_MANIFEST_PATH", manifest_path
+            ):
+                with patch.object(dashboard_app, "engine", ReportEngine()):
+                    with TestClient(dashboard_app.app) as client:
+                        response = client.get("/api/audit/test-run/report.html")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
