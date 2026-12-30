@@ -17,6 +17,10 @@ venv/
 *.csv
 logs/
 audit_report.md
+certs/
+*.pem
+*.key
+*.p12
 
 # Generated ML artifacts and reviewed local training data
 ml-pipeline/model.onnx

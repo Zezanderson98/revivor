@@ -150,7 +150,7 @@ envoy_pid=$!
 wait_for_url "http://127.0.0.1:10000/" "$envoy_pid"
 
 printf '\nRevivor local demo is running.\n'
-printf 'Dashboard: http://127.0.0.1:8000/dashboard\n'
+printf 'Dashboard: http://127.0.0.1:10000/dashboard\n'
 printf 'Unprotected baseline: http://127.0.0.1:8000/\n'
 printf 'Revivor protected via Envoy: http://127.0.0.1:10000/\n'
 printf 'Rust agent: http://127.0.0.1:8181/health\n'
