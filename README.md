@@ -148,49 +148,7 @@ After completing the Phase 1-3 build prerequisites, run the integrated local sta
 
 `./revivor --version` and `./revivor -v` print `Revivor Runtime Security Framework v0.1.0 (Working Prototype)`; `./revivor --help` prints usage. Startup identifies the stack as **v0.1.0 (Working Prototype)** and **Local Loopback Verification (127.0.0.1)**. The end-to-end stack has been validated on local loopback/WSL2 infrastructure. The launcher starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over loopback HTTP, checks ports and mount state, waits for each service, and stops the processes it started when interrupted. It also creates a local Ed25519 signing pair in the ignored `certs/` folder if one is absent, reuses it on later starts, and exports the paths to the dashboard process. No signing-key environment setup is needed. Do not send sensitive information over these unencrypted prototype endpoints. TLS/mTLS is planned for v0.2.
 
-## Pre-Hardening Verification Gauntlet (v0.1.0 Sign-Off)
 
-Before v0.2.0 production hardening, Revivor v0.1.0 (Working Prototype) completed the seven-stage `strict-loopback-benign` verification gauntlet. This is a local prototype verification result, not a production-readiness or security guarantee.
-
-- **Verdict:** `READY FOR PRODUCTION HARDENING`
-- **Report ID:** `5eb2042a-691d-44c8-9073-a99f81306728`
-- **Host:** Intel Pentium N3540 @ 2.16 GHz (4 cores, 3.77 GiB RAM); Linux 6.18.58.1 (WSL2); Envoy 1.40.2; rustc 1.90.0; Python 3.10.12; PRNG seed 24301.
-- **Elapsed / peak RSS:** 297.45 seconds; 244.99 MiB (256,921,600 bytes) across Envoy, FastAPI, and the Rust agent. FastAPI RSS delta was 0 B; Rust-agent RSS delta was +0.48 MiB.
-
-| Stage | Verification domain | Measured result | Threshold | Status |
-|---|---|---|---|---|
-| 1 | Supply-chain integrity and tamper gate | 5/5 runtime artifact SHA-256 digests matched; modified-byte test detected tampering. | 5/5 verified and tamper rejected | PASS |
-| 2 | Loopback keep-alive benchmark (`:8000` vs. `:10000`) | 2,000 requests per endpoint at 16 workers; both returned 2,000/2,000 HTTP 200 with zero request errors. Baseline: 19.26 req/s, p50 492.27 ms, p95 2,661.57 ms, p99 4,473.37 ms, p99.9 5,997.77 ms. Protected: 17.32 req/s, p50 544.24 ms, p95 2,849.47 ms, p99 4,560.03 ms, p99.9 7,374.60 ms. | At least 99.9% HTTP 200 on both | PASS |
-| 3 | Unique session continuity and RSS bound | 500/500 session records retrieved; zero mismatches; agent RSS delta +0.48 MiB. | 100% continuity; RSS growth <=512 MiB | PASS |
-| 4 | ONNX hot reload under traffic | Five model pointer swaps and five healthy reload calls; 80/80 concurrent requests succeeded. | Live swap and 100% concurrent traffic | PASS |
-| 5 | Quarantine routing and canary capture | Benign probe reached the `:3001` sinkhole with `x-revivor-quarantine: true` and a captured canary. | Header and canary observed | PASS |
-| 6 | Ed25519 signing and negative tamper check | PDF signature and visible content verified; altered evidence bundle rejected. | Valid signature and tamper rejected | PASS |
-| 7 | Environment fingerprint | Hardware, runtime versions, and seed 24301 recorded in the signed payload. | Fingerprint included in signed payload | PASS |
-
-### Signed artifacts and reproduction
-
-- [Signed Gauntlet PDF](./benchmarks/gauntlet_report.pdf)
-- [Canonical evidence bundle](./benchmarks/gauntlet_report.evidence.json)
-- [Machine-readable scorecard](./benchmarks/gauntlet_scorecard.json)
-- [Ed25519 public verification key](./certs/revivor_signing_public.pem)
-
-Verify either signed artifact with the committed public key:
-
-```bash
-./verify_report.py benchmarks/gauntlet_report.pdf --public-key certs/revivor_signing_public.pem
-./verify_report.py benchmarks/gauntlet_report.evidence.json --public-key certs/revivor_signing_public.pem
-```
-
-To reproduce the local run, start the stack in one terminal and execute the suite from another:
-
-```bash
-# Terminal 1
-./revivor
-
-# Terminal 2
-ulimit -n 65535
-./revivor gauntlet
-```
 
 ## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
@@ -583,3 +541,49 @@ telemetry. Envoy's agent-cluster request counter confirmed live rule polling;
 the Wasm filter routed the automatically generated
 `auto-ebpf-ai-quarantine` rule to the quarantine upstream without runtime
 errors.
+
+
+
+## Pre-Hardening Verification Gauntlet (v0.1.0 Sign-Off)
+
+Before v0.2.0 production hardening, Revivor v0.1.0 (Working Prototype) completed the seven-stage `strict-loopback-benign` verification gauntlet. This is a local prototype verification result, not a production-readiness or security guarantee.
+
+- **Verdict:** `READY FOR PRODUCTION HARDENING`
+- **Report ID:** `5eb2042a-691d-44c8-9073-a99f81306728`
+- **Host:** Intel Pentium N3540 @ 2.16 GHz (4 cores, 3.77 GiB RAM); Linux 6.18.58.1 (WSL2); Envoy 1.40.2; rustc 1.90.0; Python 3.10.12; PRNG seed 24301.
+- **Elapsed / peak RSS:** 297.45 seconds; 244.99 MiB (256,921,600 bytes) across Envoy, FastAPI, and the Rust agent. FastAPI RSS delta was 0 B; Rust-agent RSS delta was +0.48 MiB.
+
+| Stage | Verification domain | Measured result | Threshold | Status |
+|---|---|---|---|---|
+| 1 | Supply-chain integrity and tamper gate | 5/5 runtime artifact SHA-256 digests matched; modified-byte test detected tampering. | 5/5 verified and tamper rejected | PASS |
+| 2 | Loopback keep-alive benchmark (`:8000` vs. `:10000`) | 2,000 requests per endpoint at 16 workers; both returned 2,000/2,000 HTTP 200 with zero request errors. Baseline: 19.26 req/s, p50 492.27 ms, p95 2,661.57 ms, p99 4,473.37 ms, p99.9 5,997.77 ms. Protected: 17.32 req/s, p50 544.24 ms, p95 2,849.47 ms, p99 4,560.03 ms, p99.9 7,374.60 ms. | At least 99.9% HTTP 200 on both | PASS |
+| 3 | Unique session continuity and RSS bound | 500/500 session records retrieved; zero mismatches; agent RSS delta +0.48 MiB. | 100% continuity; RSS growth <=512 MiB | PASS |
+| 4 | ONNX hot reload under traffic | Five model pointer swaps and five healthy reload calls; 80/80 concurrent requests succeeded. | Live swap and 100% concurrent traffic | PASS |
+| 5 | Quarantine routing and canary capture | Benign probe reached the `:3001` sinkhole with `x-revivor-quarantine: true` and a captured canary. | Header and canary observed | PASS |
+| 6 | Ed25519 signing and negative tamper check | PDF signature and visible content verified; altered evidence bundle rejected. | Valid signature and tamper rejected | PASS |
+| 7 | Environment fingerprint | Hardware, runtime versions, and seed 24301 recorded in the signed payload. | Fingerprint included in signed payload | PASS |
+
+### Signed artifacts and reproduction
+
+- [Signed Gauntlet PDF](./benchmarks/gauntlet_report.pdf)
+- [Canonical evidence bundle](./benchmarks/gauntlet_report.evidence.json)
+- [Machine-readable scorecard](./benchmarks/gauntlet_scorecard.json)
+- [Ed25519 public verification key](./certs/revivor_signing_public.pem)
+
+Verify either signed artifact with the committed public key:
+
+```bash
+./verify_report.py benchmarks/gauntlet_report.pdf --public-key certs/revivor_signing_public.pem
+./verify_report.py benchmarks/gauntlet_report.evidence.json --public-key certs/revivor_signing_public.pem
+```
+
+To reproduce the local run, start the stack in one terminal and execute the suite from another:
+
+```bash
+# Terminal 1
+./revivor
+
+# Terminal 2
+ulimit -n 65535
+./revivor gauntlet
+```
