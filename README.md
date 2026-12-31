@@ -552,7 +552,7 @@ Before v0.2.0 production hardening, Revivor v0.1.0 (Working Prototype) completed
 - **Verdict:** `READY FOR PRODUCTION HARDENING`
 - **Report ID:** `5eb2042a-691d-44c8-9073-a99f81306728`
 - **Host:** Intel Pentium N3540 @ 2.16 GHz (4 cores, 3.77 GiB RAM); Linux 6.18.58.1 (WSL2); Envoy 1.40.2; rustc 1.90.0; Python 3.10.12; PRNG seed 24301.
-- **Elapsed / peak RSS:** 297.45 seconds; 244.99 MiB (256,921,600 bytes) across Envoy, FastAPI, and the Rust agent. FastAPI RSS delta was 0 B; Rust-agent RSS delta was +0.48 MiB.
+- **Elapsed / peak RSS:** 297.45 seconds; 245.02 MiB (256,921,600 bytes) across Envoy, FastAPI, and the Rust agent. FastAPI RSS delta was 0 B; Rust-agent RSS delta was +0.48 MiB.
 
 | Stage | Verification domain | Measured result | Threshold | Status |
 |---|---|---|---|---|
