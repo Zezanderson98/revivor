@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust-agent", "revivor-scan"]
+members = ["rust-agent"]
 
 [workspace.package]
 edition = "2021"

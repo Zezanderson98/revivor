@@ -13,7 +13,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from audit_engine import AuditEngine
@@ -60,7 +60,6 @@ if not REPORT_OUTPUT_DIR.is_absolute():
 MAX_VERIFY_UPLOAD_BYTES = 25 * 1024 * 1024
 DASHBOARD_PATH = BASE_DIR / "static" / "dashboard.html"
 QUARANTINE_BASE_URL = "http://127.0.0.1:3001"
-REVIVOR_AGENT_URL = "http://127.0.0.1:8181"
 logger = logging.getLogger("revivor.integrity")
 HEALTH_CACHE_TTL_SECONDS = 1.0
 _health_response_cache: tuple[float, dict] | None = None
@@ -248,108 +247,6 @@ async def run_gauntlet_endpoint(
     except (OSError, RuntimeError, ValueError) as exc:
         logger.exception("Loopback gauntlet execution failed.")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
-async def _proxy_revivor_agent(
-    method: str,
-    path: str,
-    payload: dict | None = None,
-    *,
-    leaf_auth: bool = False,
-) -> Response:
-    headers = {}
-    if leaf_auth:
-        token = os.environ.get("REVIVOR_LEAF_TOKEN")
-        if not token:
-            raise HTTPException(status_code=503, detail="Leaf ingestion is not configured.")
-        headers["Authorization"] = f"Bearer {token}"
-    try:
-        async with httpx.AsyncClient(timeout=30.0, trust_env=False) as client:
-            upstream = await client.request(
-                method,
-                f"{REVIVOR_AGENT_URL}{path}",
-                json=payload,
-                headers=headers,
-            )
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            status_code=503, detail="The local Revivor agent is unavailable."
-        ) from exc
-    return Response(
-        content=upstream.content,
-        status_code=upstream.status_code,
-        media_type=upstream.headers.get("content-type", "application/json"),
-    )
-
-
-@app.post("/api/revivor/scan")
-async def start_revivor_scan() -> Response:
-    return await _proxy_revivor_agent("POST", "/api/revivor/scan")
-
-
-@app.get("/api/revivor/scan/{scan_id}")
-async def revivor_scan_status(scan_id: str) -> Response:
-    return await _proxy_revivor_agent("GET", f"/api/revivor/scan/{scan_id}")
-
-
-@app.get("/api/revivor/scan/{scan_id}/events")
-async def revivor_scan_events(scan_id: str) -> StreamingResponse:
-    client = httpx.AsyncClient(timeout=None, trust_env=False)
-    try:
-        request = client.build_request(
-            "GET", f"{REVIVOR_AGENT_URL}/api/revivor/scan/{scan_id}/events"
-        )
-        upstream = await client.send(request, stream=True)
-    except httpx.HTTPError as exc:
-        await client.aclose()
-        raise HTTPException(
-            status_code=503, detail="The local Revivor scan progress stream is unavailable."
-        ) from exc
-    if upstream.status_code >= 400:
-        status_code = upstream.status_code
-        await upstream.aclose()
-        await client.aclose()
-        raise HTTPException(status_code=status_code, detail="Revivor scan progress was not found.")
-
-    async def relay_events():
-        try:
-            async for chunk in upstream.aiter_raw():
-                yield chunk
-        finally:
-            await upstream.aclose()
-            await client.aclose()
-
-    return StreamingResponse(
-        relay_events(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
-
-
-@app.post("/api/revivor/leaf/ingest")
-async def ingest_revivor_leaf(payload: dict) -> Response:
-    return await _proxy_revivor_agent(
-        "POST", "/api/revivor/leaf/ingest", payload, leaf_auth=True
-    )
-
-
-@app.get("/api/revivor/findings")
-async def revivor_findings() -> Response:
-    return await _proxy_revivor_agent("GET", "/api/revivor/findings")
-
-
-@app.post("/api/revivor/remediate")
-async def remediate_revivor_finding(payload: dict) -> Response:
-    return await _proxy_revivor_agent("POST", "/api/revivor/remediate", payload)
-
-
-@app.get("/api/revivor/report/{report_format}")
-async def revivor_report(report_format: str) -> Response:
-    if report_format not in {"technical.md", "audit.pdf", "plain.json", "plain.html"}:
-        raise HTTPException(status_code=404, detail="Unsupported Revivor report format.")
-    return await _proxy_revivor_agent(
-        "GET", f"/api/revivor/report/{report_format}"
-    )
 
 
 @app.post("/api/unified-report")

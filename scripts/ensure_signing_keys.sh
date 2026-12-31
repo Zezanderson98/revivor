@@ -59,25 +59,5 @@ else
   mv -- "$public_key_tmp" "$REVIVOR_SIGNING_PUBLIC_KEY"
 fi
 
-LEAF_TOKEN_PATH="$SIGNING_KEY_DIR/revivor_leaf_token"
-if [[ -z "${REVIVOR_LEAF_TOKEN:-}" ]]; then
-  if [[ ! -s "$LEAF_TOKEN_PATH" ]]; then
-    leaf_token_tmp="$(mktemp "${LEAF_TOKEN_PATH}.tmp.XXXXXX")"
-    if ! (umask 077; openssl rand -hex 32 >"$leaf_token_tmp"); then
-      rm -f -- "$leaf_token_tmp"
-      printf 'Could not create the local leaf-ingestion token.\n' >&2
-      return 1
-    fi
-    chmod 600 -- "$leaf_token_tmp"
-    mv -- "$leaf_token_tmp" "$LEAF_TOKEN_PATH"
-  fi
-  REVIVOR_LEAF_TOKEN="$(<"$LEAF_TOKEN_PATH")"
-fi
-if [[ -z "$REVIVOR_LEAF_TOKEN" ]]; then
-  printf 'The Revivor leaf-ingestion token is empty.\n' >&2
-  return 1
-fi
-
 export REVIVOR_SIGNING_PRIVATE_KEY REVIVOR_SIGNING_PUBLIC_KEY
-export REVIVOR_LEAF_TOKEN
 printf 'Local Ed25519 report-signing key is ready; private key remains on this host.\n'

@@ -947,7 +947,8 @@ class UnifiedReportTests(unittest.TestCase):
             health_response = client.get("/health")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Revivor v0.1.0 Working Prototype", response.text)
+        self.assertIn("Afternoon Security and Drift Audit", response.text)
+        self.assertIn("Revivor v0.1.0 (Working Prototype)", response.text)
         self.assertNotIn("Early Prototype", response.text)
         self.assertIn("Complete Full-Stack Audit Report", response.text)
         self.assertIn("Download Technical Report (.md)", response.text)
