@@ -54,23 +54,6 @@ The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. Th
 
 The report includes informational mapping notes for Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA. It is not a compliance certification or legal determination.
 
-## Revivor Scan
-
-The root Cargo workspace contains `rust-agent/` and `revivor-scan/`. The Envoy-Wasm crate remains a separate workspace so its `wasm32-unknown-unknown` build stays independent. Revivor Scan's `revivor-scan` CLI and `revivor-leaf` uploader are cross-platform; Linux `/proc`, dpkg/RPM, socket, SSH, file-permission, and eBPF-related observations are platform-gated. Windows registry inventory reads the 64-bit and WOW6432Node uninstall keys, Defender real-time protection setting, SMBv1 setting, and Remote Desktop NLA setting.
-
-Build and run locally:
-
-```bash
-cargo check --workspace
-cargo test --workspace
-cargo run -p revivor-scan -- --project-dir . --format md --output revivor-scan-report.md
-```
-
-The standalone Windows leaf can be built with `cargo build -p revivor-scan --bin revivor-leaf --target x86_64-pc-windows-msvc` when that Rust target is installed. The leaf signs its inventory with a host-local Ed25519 key, calculates a SHA-256 digest, and submits it with a bearer token. `./revivor` creates/reuses that token under ignored `certs/`; local ingestion remains bound to `127.0.0.1:8181` over HTTP. The leaf client also supports HTTPS with a client certificate and trusted CA when `REVIVOR_AGENT_URL`, `REVIVOR_LEAF_CLIENT_CERT`, `REVIVOR_LEAF_CLIENT_KEY`, and `REVIVOR_LEAF_CA_CERT` are configured. Remote use requires an HTTPS/mTLS endpoint in front of the loopback-bound agent; this Working Prototype does not expose a remote listener.
-
-The local SQLite advisory store accepts OSV JSON and CISA KEV JSON through the Rust library. Built-in offline review rules identify common AI package families without inventing CVE identifiers or claiming a version is vulnerable. Import a current, trusted advisory feed before treating version-matching results as a complete vulnerability assessment. Runtime reachability and ONNX anomaly context are recorded separately from advisory severity. Findings include control references for NDPA 2023, HIPAA, SOC 2 TSC, ISO/IEC 27001:2022, CIS Benchmarks, NIST AI RMF, and OWASP Top 10 for LLM; these mappings are informational and require organizational review.
-
-Auto-fix is intentionally narrow: it can secure a scanner-identified `.env` file to mode `0600` after creating a private pre-change backup and validating the new mode. It does not silently upgrade software. Sinkhole shielding adds a deduplicated live Envoy route to the port-3001 quarantine service without restarting Envoy. The action does not claim that an eBPF LSM block was applied; kernel policy changes need a separately reviewed implementation.
 
 
 
@@ -457,22 +440,7 @@ require Administrator privileges; WFP outbound blocking requires an elevated
 token. When native permissions are unavailable, the daemon reports degraded
 sensor status while keeping its HTTP and ONNX APIs available.
 
-### Cross-platform sensor work and verification status
 
-This section records work in progress and is not a claim that the adapters are
-already part of a released build.
-
-- Linux: `cargo check --manifest-path rust-agent/Cargo.toml` and the Rust agent
-  test suite pass on the Linux host.
-- Windows GNU: the adapter passed `cargo check` for
-  `x86_64-pc-windows-gnu` using MinGW. ONNX Runtime does not provide a binary
-  for that target, so the cross-check temporarily used the dynamic-loading
-  feature; the production manifest was restored afterward. This validates Rust
-  compilation, not a runnable Windows build or WFP behavior.
-- Windows MSVC and macOS: not cross-checked here. MSVC validation requires the
-  Windows MSVC build tools; macOS validation requires Apple's SDK. Run those
-  checks on native Windows and macOS CI runners. Platform-specific sensor tests
-  also need to be run on their respective native hosts.
 
 ## Phase 3: Envoy Proxy-Wasm Edge Filter
 
