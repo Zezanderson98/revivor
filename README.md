@@ -20,7 +20,7 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 - **Closed-Loop Edge Shield (`envoy-wasm/`):** Envoy Proxy + WebAssembly (Wasm) filters apply live blocking/rerouting rules pushed by the Rust agent with zero restarts.
 - **Silent-Change & Drift Watchdog (`ml-pipeline/`):** Local ONNX Runtime models baseline normal syscall and API traffic patterns, catching silent vendor updates, unauthorized outbound connections, or model drift daily at near-zero cost.
 - **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`):** Envoy routes quarantined requests to a local asynchronous sinkhole that delays responses and records canary captures, request metadata, and body fingerprints without blocking the dashboard.
-- **Revivor Scan (`revivor-scan/`):** A cross-platform host and project inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads to the agent.
+
 - **Afternoon Test Kit & Live Audit Reports (`test-kit/`):** A one-command chaos & audit suite any small organization can run in an afternoon to stress-test its own apps or AI agents and generate human-readable compliance evidence instead of expensive consultant PDFs.
 
 
@@ -33,8 +33,8 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 3. **Local ML watchdog (`ml-pipeline/`)** - An offline ONNX model detects behavioral anomalies and silent changes.
 4. **Kernel detection (`ebpf-sensor/`)** - LSM and tracepoint sensors report suspicious syscalls to a Rust agent.
 5. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
-6. **Revivor Scan (`revivor-scan/`)** - A cross-platform inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads.
-7. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
+
+6. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
 ![Revivor closed-loop architecture diagram](assets/architecture.svg)
 
@@ -50,7 +50,7 @@ The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. Th
 - Four full-stack export actions: **Technical Report (.md)**; a matching **Technical PDF** with the same auditor-grade evidence and print layout; a **Plain-English PDF**; and **Live Dashboard Print**.
 - The Plain-English PDF explains NDPA 2023, HIPAA, ISO 27001, and SOC 2 in everyday language, while the paired Technical Report (`.md` or Technical PDF) supplies the formal evidence tables, telemetry, drill results, and IOC log.
 - An enterprise SOC dashboard with a loopback HTTP / TLS-mTLS-planned status badge, four-stack health cards, drill scorecard, sinkhole capture table, Web Crypto verifier, and a bottom action bar for technical/plain-English export and dashboard printing.
-- A Revivor Scan panel with asynchronous scan progress, signed technical findings, plain-language guidance, local report downloads, and explicitly selected remediation actions.
+
 
 The report includes informational mapping notes for Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA. It is not a compliance certification or legal determination.
 
