@@ -190,6 +190,20 @@ class ReportSigningTests(unittest.TestCase):
         self.assertFalse(invalid)
         self.assertEqual(len(issues), 2)
 
+    def test_visible_content_accepts_skipped_stage_status(self):
+        payload = {
+            "report_id": self.report_id,
+            "visible_content": {
+                "control_statuses": {"REV-GA-03": "SKIPPED"},
+                "sha256_hashes": [],
+            },
+        }
+        valid, issues = verify_visible_content(
+            f"{self.report_id} REV-GA-03 Safe profile SKIPPED",
+            payload,
+        )
+        self.assertTrue(valid, issues)
+
 
 if __name__ == "__main__":
     unittest.main()
