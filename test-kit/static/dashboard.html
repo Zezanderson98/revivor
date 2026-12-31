@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Revivor v0.1.0 Working Prototype - Afternoon Security & Drift Audit</title>
+  <title>Afternoon Security and Drift Audit — Revivor v0.1.0</title>
   <style>
     :root {
       color-scheme: dark;
@@ -33,7 +33,8 @@
       font-size: 1.45rem; font-weight: 800;
     }
     h1 { margin: 0; font-size: clamp(1.55rem, 4vw, 2.35rem); }
-    .subtitle { margin: 0.25rem 0 0; color: var(--muted); }
+    .subtitle { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0.45rem 0 0; color: var(--muted); }
+    .product-badge { display: inline-flex; align-items: center; padding: .2rem .55rem; border: 1px solid #075985; border-radius: 999px; color: #bae6fd; background: #082f49; font-size: .82rem; font-weight: 800; }
     .panel {
       background: var(--surface); border: 1px solid var(--line);
       border-radius: 14px; padding: 1.25rem; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
@@ -121,20 +122,6 @@
     .capture-controls { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
     .chaos-progress { margin-top: 0.75rem; }
     .chaos-results { margin-top: 1rem; }
-    .revivor-panel { margin-top: 1.25rem; border-color: #38BDF8; }
-    .revivor-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-    .revivor-grade { display: inline-grid; place-items: center; min-width: 3.25rem; min-height: 3.25rem; border: 2px solid var(--good); border-radius: 50%; font-size: 1.5rem; font-weight: 900; }
-    .revivor-progress { flex: 1; min-width: 220px; }
-    .revivor-findings { display: grid; gap: .75rem; margin-top: 1rem; }
-    .revivor-finding { border: 1px solid var(--line); border-left: 4px solid var(--warning); border-radius: 10px; padding: 1rem; background: #0B0F19; }
-    .revivor-finding h3 { margin: 0 0 .4rem; }
-    .revivor-finding p { line-height: 1.45; }
-    .revivor-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
-    .revivor-buttons button { min-height: 40px; }
-    .revivor-report-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
-    dialog { max-width: min(950px, 94vw); width: 94vw; border: 1px solid var(--line); border-radius: 14px; padding: 1rem; background: var(--surface); color: var(--ink); }
-    dialog::backdrop { background: rgba(0,0,0,.7); }
-    #plainGuideFrame { width: 100%; height: 70vh; border: 1px solid var(--line); background: white; }
     [hidden] { display: none !important; }
     @media (max-width: 680px) {
       .shell { padding-top: 1.2rem; }
@@ -157,8 +144,8 @@
     <header>
       <div class="logo" aria-hidden="true">R</div>
       <div>
-        <h1>Revivor v0.1.0 Working Prototype</h1>
-        <p class="subtitle">Local Loopback Environment · Afternoon Security &amp; Drift Audit</p>
+        <h1>Afternoon Security and Drift Audit</h1>
+        <p class="subtitle"><span class="product-badge">Revivor v0.1.0 (Working Prototype)</span><span>Local loopback verification</span></p>
       </div>
       <span class="security-pill warn" id="securityBadge" role="status">HTTP loopback · TLS/mTLS planned for v0.2</span>
     </header>
@@ -172,37 +159,6 @@
       <div class="stack-badges" id="stackBadges" aria-label="Protection component status"></div>
       <p class="explanation" id="stackModelVersion"></p>
     </section>
-
-    <section class="panel revivor-panel" aria-labelledby="revivor-heading">
-      <h2 id="revivor-heading">Revivor Security &amp; Compliance Scan</h2>
-      <p class="explanation">v0.1.0 Working Prototype — Local Loopback Environment. Scans local software and configuration, checks signed local advisory data, and correlates results with the live Rust agent, kernel sensor, Envoy rules, and ONNX model. Findings are evidence to review—not a compliance certification.</p>
-      <div class="revivor-controls">
-        <button class="run" id="runRevivorScan" type="button">Run Revivor Scan</button>
-        <span class="revivor-grade" id="revivorGrade" aria-label="Fleet grade">—</span>
-        <div class="revivor-progress" role="status" aria-live="polite">
-          <strong id="revivorProgressStage">Ready to scan</strong>
-          <progress id="revivorProgressBar" max="100" value="0">0%</progress>
-          <span id="revivorProgressText">0 findings</span>
-        </div>
-        <button class="print" id="revivorModeToggle" type="button" aria-pressed="false">Engineer Mode</button>
-      </div>
-      <div class="revivor-report-actions">
-        <button class="download" id="revivorTechnicalReport" type="button">Download Technical Report (.md)</button>
-        <button class="download-html" id="revivorAuditPdf" type="button">Download Enterprise Audit (.pdf)</button>
-        <button class="download-html" id="revivorPlainGuide" type="button">View Plain-English Guide</button>
-      </div>
-      <div class="revivor-findings" id="revivorFindings" aria-live="polite"></div>
-      <p class="scope" id="revivorStatus" role="status" aria-live="polite">Scans run on this host. Local HTTP endpoints bind to loopback; remote leaf enrollment requires explicit authentication.</p>
-    </section>
-
-    <dialog id="plainGuideDialog" aria-labelledby="plainGuideHeading">
-      <div class="revivor-controls">
-        <h2 id="plainGuideHeading">Revivor Plain-English Guide</h2>
-        <button class="print" id="printPlainGuide" type="button">Print / Save as PDF</button>
-        <button class="print" id="closePlainGuide" type="button">Close</button>
-      </div>
-      <iframe id="plainGuideFrame" title="Plain-English scan report" sandbox></iframe>
-    </dialog>
 
     <section class="panel" aria-labelledby="target-heading">
       <label id="target-heading" for="targetUrl">Local target URL</label>
@@ -450,126 +406,6 @@
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    let revivorEngineerMode = false;
-    let revivorScanEventSource = null;
-    let latestRevivorFindings = [];
-
-    async function downloadRevivorReport(format, fileName) {
-      const response = await fetch(`/api/revivor/report/${encodeURIComponent(format)}`);
-      if (!response.ok) {
-        let detail = "The Revivor report could not be generated.";
-        try { detail = (await response.json()).detail || detail; } catch {}
-        throw new Error(detail);
-      }
-      if (format === "plain.html") {
-        document.getElementById("plainGuideFrame").srcdoc = await response.text();
-        document.getElementById("plainGuideDialog").showModal();
-        return;
-      }
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-    }
-
-    function renderRevivorFindings(findings) {
-      latestRevivorFindings = Array.isArray(findings) ? findings : [];
-      const container = document.getElementById("revivorFindings");
-      container.replaceChildren();
-      document.getElementById("revivorProgressText").textContent =
-        `${latestRevivorFindings.length} finding(s)`;
-      if (!latestRevivorFindings.length) {
-        const empty = document.createElement("p");
-        empty.className = "scope";
-        empty.textContent = "No findings were reported by this scan. This does not prove that the host has no vulnerabilities.";
-        container.append(empty);
-        return;
-      }
-      for (const finding of latestRevivorFindings) {
-        const card = document.createElement("article");
-        card.className = "revivor-finding";
-        const title = document.createElement("h3");
-        title.textContent = `${String(finding.severity || "info").toUpperCase()} · ${finding.title || finding.rule_id}`;
-        card.append(title);
-        const addText = (label, value) => {
-          const paragraph = document.createElement("p");
-          const strong = document.createElement("strong");
-          strong.textContent = `${label}: `;
-          paragraph.append(strong, document.createTextNode(value || "Not available"));
-          card.append(paragraph);
-        };
-        if (revivorEngineerMode) {
-          addText("Technical detail", finding.summary);
-          addText("Risk / CVE", `${Number(finding.revivor_risk_score || 0).toFixed(1)}/10 · ${finding.cve || "No CVE asserted"}`);
-          addText("Runtime reachability", `loaded in memory: ${Boolean(finding.loaded_in_memory)} · active PID: ${finding.active_pid ?? "not observed"} · exposed through Envoy: ${Boolean(finding.exposed_externally)}`);
-          addText("Evidence", Array.isArray(finding.evidence) ? finding.evidence.join("; ") : "");
-          addText("Control references", Object.entries(finding.controls || {}).map(([name, ids]) => `${name}: ${ids.join(", ")}`).join(" · "));
-        } else {
-          addText("What We Found", finding.plain_english);
-          addText("Why It Matters", finding.why_it_matters);
-          addText("What Button to Click", finding.category === "secrets" ? "Auto-Fix Safely (keeps a private backup)" : "Ask your security engineer to review this finding");
-        }
-        const actions = document.createElement("div");
-        actions.className = "revivor-buttons";
-        if (finding.category === "secrets") {
-          const fix = document.createElement("button");
-          fix.type = "button";
-          fix.className = "download";
-          fix.textContent = "Auto-Fix Safely";
-          fix.addEventListener("click", () => remediateRevivorFinding(finding, "AutoFix"));
-          actions.append(fix);
-        }
-        if (finding.category === "exposure") {
-          const shield = document.createElement("button");
-          shield.type = "button";
-          shield.className = "print";
-          shield.textContent = "Shield with Chaos Sinkhole";
-          shield.addEventListener("click", () => remediateRevivorFinding(finding, "ShieldSinkhole"));
-          actions.append(shield);
-        }
-        if (actions.childElementCount) card.append(actions);
-        container.append(card);
-      }
-    }
-
-    async function remediateRevivorFinding(finding, action) {
-      const status = document.getElementById("revivorStatus");
-      const payload = { finding_id: finding.id, action };
-      if (action === "ShieldSinkhole") payload.path_prefix = "/ai";
-      try {
-        const response = await fetch("/api/revivor/remediate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.detail || "The remediation was not applied.");
-        status.textContent = `${action}: ${result.outcome?.status || result.outcome?.note || result.outcome?.rule?.id || "completed"}. Review the audit trail before closing the finding.`;
-        await refreshStackStatus();
-      } catch (error) {
-        status.textContent = `${action} was not completed: ${error.message}`;
-        showError(error.message);
-      }
-    }
-
-    async function loadLatestRevivorFindings() {
-      try {
-        const response = await fetch("/api/revivor/findings");
-        if (!response.ok) return;
-        const payload = await response.json();
-        if (payload.latest_scan) {
-          document.getElementById("revivorGrade").textContent = payload.latest_scan.grade;
-          renderRevivorFindings(payload.latest_scan.findings);
-          document.getElementById("revivorStatus").textContent =
-            `Latest signed scan: ${payload.latest_scan.report_id} · ${payload.latest_scan.generated_utc}`;
-        }
-      } catch {}
-    }
 
     function renderStack(stack) {
       stackBadges.replaceChildren();
@@ -946,86 +782,6 @@
       }
     });
     document.getElementById("printDashboard").addEventListener("click", () => window.print());
-    document.getElementById("runRevivorScan").addEventListener("click", async event => {
-      const button = event.currentTarget;
-      const status = document.getElementById("revivorStatus");
-      button.disabled = true;
-      document.getElementById("revivorProgressBar").value = 0;
-      document.getElementById("revivorProgressStage").textContent = "Starting local scan...";
-      try {
-        const response = await fetch("/api/revivor/scan", { method: "POST" });
-        const job = await response.json();
-        if (!response.ok) throw new Error(job.detail || "The Revivor Scan could not start.");
-        if (revivorScanEventSource) revivorScanEventSource.close();
-        revivorScanEventSource = new EventSource(`/api/revivor/scan/${encodeURIComponent(job.scan_id)}/events`);
-        revivorScanEventSource.onmessage = async message => {
-          let update;
-          try { update = JSON.parse(message.data); }
-          catch {
-            revivorScanEventSource.close();
-            status.textContent = "The Revivor Scan sent unreadable progress data.";
-            button.disabled = false;
-            return;
-          }
-          document.getElementById("revivorProgressBar").value = update.progress || 0;
-          document.getElementById("revivorProgressStage").textContent = update.stage || "Scanning...";
-          if (update.status === "error") {
-            revivorScanEventSource.close();
-            status.textContent = update.error || "The scan did not complete.";
-            showError(status.textContent);
-            button.disabled = false;
-            return;
-          }
-          if (update.status === "complete") {
-            revivorScanEventSource.close();
-            document.getElementById("revivorGrade").textContent = update.result.grade;
-            renderRevivorFindings(update.result.findings);
-            status.textContent = `Scan complete · ${update.result.report_id} · locally signed. Downloading the plain-language summary.`;
-            try {
-              await downloadRevivorReport("plain.json", "revivor_scan_summary.json");
-              status.textContent = `Scan complete · grade ${update.result.grade} · summary downloaded.`;
-            } catch (error) {
-              status.textContent = `Scan complete, but summary download failed: ${error.message}`;
-            }
-            button.disabled = false;
-          }
-        };
-        revivorScanEventSource.onerror = () => {
-          if (revivorScanEventSource.readyState === EventSource.CLOSED) {
-            status.textContent = "The Revivor Scan progress stream closed before completion.";
-            button.disabled = false;
-          }
-        };
-      } catch (error) {
-        status.textContent = `Scan could not start: ${error.message}`;
-        showError(error.message);
-        button.disabled = false;
-      }
-    });
-    document.getElementById("revivorModeToggle").addEventListener("click", event => {
-      revivorEngineerMode = !revivorEngineerMode;
-      event.currentTarget.textContent = revivorEngineerMode ? "Simple Mode" : "Engineer Mode";
-      event.currentTarget.setAttribute("aria-pressed", String(revivorEngineerMode));
-      renderRevivorFindings(latestRevivorFindings);
-    });
-    document.getElementById("revivorTechnicalReport").addEventListener("click", async () => {
-      try { await downloadRevivorReport("technical.md", "revivor_security_compliance_report.md"); }
-      catch (error) { showError(error.message); }
-    });
-    document.getElementById("revivorAuditPdf").addEventListener("click", async () => {
-      try { await downloadRevivorReport("audit.pdf", "revivor_enterprise_compliance_audit.pdf"); }
-      catch (error) { showError(error.message); }
-    });
-    document.getElementById("revivorPlainGuide").addEventListener("click", async () => {
-      try { await downloadRevivorReport("plain.html", "revivor_plain_english_guide.html"); }
-      catch (error) { showError(error.message); }
-    });
-    document.getElementById("printPlainGuide").addEventListener("click", () => {
-      document.getElementById("plainGuideFrame").contentWindow?.print();
-    });
-    document.getElementById("closePlainGuide").addEventListener("click", () => {
-      document.getElementById("plainGuideDialog").close();
-    });
     refreshChaosCaptures();
     window.setInterval(refreshChaosCaptures, 5000);
     document.querySelectorAll(".route-preset").forEach(button => {
@@ -1040,7 +796,6 @@
       });
     });
     refreshStackStatus();
-    loadLatestRevivorFindings();
 
     runAudit.addEventListener("click", async () => {
       errorBox.classList.remove("visible");

@@ -20,7 +20,6 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 - **Closed-Loop Edge Shield (`envoy-wasm/`):** Envoy Proxy + WebAssembly (Wasm) filters apply live blocking/rerouting rules pushed by the Rust agent with zero restarts.
 - **Silent-Change & Drift Watchdog (`ml-pipeline/`):** Local ONNX Runtime models baseline normal syscall and API traffic patterns, catching silent vendor updates, unauthorized outbound connections, or model drift daily at near-zero cost.
 - **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`):** Envoy routes quarantined requests to a local asynchronous sinkhole that delays responses and records canary captures, request metadata, and body fingerprints without blocking the dashboard.
-- **Revivor Scan (`revivor-scan/`):** A cross-platform host and project inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads to the agent.
 - **Afternoon Test Kit & Live Audit Reports (`test-kit/`):** A one-command chaos & audit suite any small organization can run in an afternoon to stress-test its own apps or AI agents and generate human-readable compliance evidence instead of expensive consultant PDFs.
 
 
@@ -33,8 +32,7 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 3. **Local ML watchdog (`ml-pipeline/`)** - An offline ONNX model detects behavioral anomalies and silent changes.
 4. **Kernel detection (`ebpf-sensor/`)** - LSM and tracepoint sensors report suspicious syscalls to a Rust agent.
 5. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
-6. **Revivor Scan (`revivor-scan/`)** - A cross-platform inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads.
-7. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
+6. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
 ![Revivor closed-loop architecture diagram](assets/architecture.svg)
 
@@ -50,39 +48,8 @@ The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. Th
 - Four full-stack export actions: **Technical Report (.md)**; a matching **Technical PDF** with the same auditor-grade evidence and print layout; a **Plain-English PDF**; and **Live Dashboard Print**.
 - The Plain-English PDF explains NDPA 2023, HIPAA, ISO 27001, and SOC 2 in everyday language, while the paired Technical Report (`.md` or Technical PDF) supplies the formal evidence tables, telemetry, drill results, and IOC log.
 - An enterprise SOC dashboard with a loopback HTTP / TLS-mTLS-planned status badge, four-stack health cards, drill scorecard, sinkhole capture table, Web Crypto verifier, and a bottom action bar for technical/plain-English export and dashboard printing.
-- A Revivor Scan panel with asynchronous scan progress, signed technical findings, plain-language guidance, local report downloads, and explicitly selected remediation actions.
 
 The report includes informational mapping notes for Nigeria NDPA 2023, ISO 27001, SOC 2, and HIPAA. It is not a compliance certification or legal determination.
-
-## Revivor Scan
-
-The root Cargo workspace contains `rust-agent/` and `revivor-scan/`. The Envoy-Wasm crate remains a separate workspace so its `wasm32-unknown-unknown` build stays independent. Revivor Scan's `revivor-scan` CLI and `revivor-leaf` uploader are cross-platform; Linux `/proc`, dpkg/RPM, socket, SSH, file-permission, and eBPF-related observations are platform-gated. Windows registry inventory reads the 64-bit and WOW6432Node uninstall keys, Defender real-time protection setting, SMBv1 setting, and Remote Desktop NLA setting.
-
-Build and run locally:
-
-```bash
-cargo check --workspace
-cargo test --workspace
-cargo run -p revivor-scan -- --project-dir . --format md --output revivor-scan-report.md
-```
-
-The standalone Windows leaf can be built with `cargo build -p revivor-scan --bin revivor-leaf --target x86_64-pc-windows-msvc` when that Rust target is installed. The leaf signs its inventory with a host-local Ed25519 key, calculates a SHA-256 digest, and submits it with a bearer token. `./revivor` creates/reuses that token under ignored `certs/`; local ingestion remains bound to `127.0.0.1:8181` over HTTP. The leaf client also supports HTTPS with a client certificate and trusted CA when `REVIVOR_AGENT_URL`, `REVIVOR_LEAF_CLIENT_CERT`, `REVIVOR_LEAF_CLIENT_KEY`, and `REVIVOR_LEAF_CA_CERT` are configured. Remote use requires an HTTPS/mTLS endpoint in front of the loopback-bound agent; this Working Prototype does not expose a remote listener.
-
-The local SQLite advisory store accepts OSV JSON and CISA KEV JSON through the Rust library. Built-in offline review rules identify common AI package families without inventing CVE identifiers or claiming a version is vulnerable. Import a current, trusted advisory feed before treating version-matching results as a complete vulnerability assessment. Runtime reachability and ONNX anomaly context are recorded separately from advisory severity. Findings include control references for NDPA 2023, HIPAA, SOC 2 TSC, ISO/IEC 27001:2022, CIS Benchmarks, NIST AI RMF, and OWASP Top 10 for LLM; these mappings are informational and require organizational review.
-
-Auto-fix is intentionally narrow: it can secure a scanner-identified `.env` file to mode `0600` after creating a private pre-change backup and validating the new mode. It does not silently upgrade software. Sinkhole shielding adds a deduplicated live Envoy route to the port-3001 quarantine service without restarting Envoy. The action does not claim that an eBPF LSM block was applied; kernel policy changes need a separately reviewed implementation.
-
-
-
-
-
-
-
-
-
-
-
-
 
 ## Performance & Concurrency Benchmarks
 

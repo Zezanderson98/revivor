@@ -425,7 +425,9 @@ async def generate_unified_report(
         },
     }
     return {
-        "html": render_plain_english_html(snapshot, audit, drill, firmware_verification),
+        "html": render_plain_english_html(
+            snapshot, audit, drill, firmware_verification
+        ),
         "markdown": markdown,
         "technical_html": _render_technical_markdown_html(markdown),
         "report_id": report_id,
@@ -1385,6 +1387,7 @@ def render_technical_markdown(
 
 This technical evidence report records observed results and configured transport posture. It evaluates Envoy + Proxy-Wasm, Linux eBPF LSM, Rust + moka Healing Daemon, the local ONNX Drift Engine, FastAPI dashboard/target, and Chaos Sinkhole `:3001`. Results are point-in-time observations; unavailable telemetry is not treated as a pass.
 
+
 ## 2. Loopback Transport and Integrity Verification
 
 | Verification | Observed result | Evidence |
@@ -1471,7 +1474,12 @@ def render_markdown_report(
     drill: dict | None,
     firmware_verification: dict | None,
 ) -> str:
-    return render_technical_markdown(snapshot, audit, drill, firmware_verification)
+    return render_technical_markdown(
+        snapshot,
+        audit,
+        drill,
+        firmware_verification,
+    )
 
 
 def render_plain_english_html(
@@ -1713,7 +1721,12 @@ def render_html_report(
     drill: dict | None,
     firmware_verification: dict | None,
 ) -> str:
-    return render_plain_english_html(snapshot, audit, drill, firmware_verification)
+    return render_plain_english_html(
+        snapshot,
+        audit,
+        drill,
+        firmware_verification,
+    )
 
 
 def _inline_markdown(value: str) -> str:
@@ -1761,6 +1774,14 @@ def _markdown_to_html(markdown: str) -> str:
                 items.append(f"<li>{_inline_markdown(lines[index][2:])}</li>")
                 index += 1
             rendered.append("<ul>" + "".join(items) + "</ul>")
+            continue
+        if re.match(r"^\d+\.\s+", line):
+            items = []
+            while index < len(lines) and re.match(r"^\d+\.\s+", lines[index]):
+                item = re.sub(r"^\d+\.\s+", "", lines[index])
+                items.append(f"<li>{_inline_markdown(item)}</li>")
+                index += 1
+            rendered.append("<ol>" + "".join(items) + "</ol>")
             continue
         if line.startswith("**") and line.endswith("**"):
             rendered.append(f"<p>{_inline_markdown(line)}</p>")
@@ -1812,5 +1833,10 @@ def render_technical_html(
     firmware_verification: dict | None,
 ) -> str:
     return _render_technical_markdown_html(
-        render_technical_markdown(snapshot, audit, drill, firmware_verification)
+        render_technical_markdown(
+            snapshot,
+            audit,
+            drill,
+            firmware_verification,
+        )
     )
