@@ -398,47 +398,7 @@ build error rather than a silently inactive sensor. The sensor does not send
 process-wide `SIGKILL`; configured denials return `-EPERM` from the relevant
 LSM hook.
 
-Current `rust-agent` development work includes macOS and Windows sensor
-adapters using the same normalized telemetry features and `/health` response
-(`sensor_backend` identifies the selected adapter; `ebpf_loaded` remains as a
-compatibility field). macOS exec enforcement requires the Endpoint Security
-entitlement, root privileges, and user approval. Windows ETW observation can
-require Administrator privileges; WFP outbound blocking requires an elevated
-token. When native permissions are unavailable, the daemon reports degraded
-sensor status while keeping its HTTP and ONNX APIs available.
 
-### Cross-platform sensor work and verification status
-
-This section records work in progress and is not a claim that the adapters are
-already part of a released build.
-
-- Linux: `cargo check --manifest-path rust-agent/Cargo.toml` and the Rust agent
-  test suite pass on the Linux host.
-- Windows GNU: the adapter passed `cargo check` for
-  `x86_64-pc-windows-gnu` using MinGW. ONNX Runtime does not provide a binary
-  for that target, so the cross-check temporarily used the dynamic-loading
-  feature; the production manifest was restored afterward. This validates Rust
-  compilation, not a runnable Windows build or WFP behavior.
-- Windows MSVC and macOS: not cross-checked here. MSVC validation requires the
-  Windows MSVC build tools; macOS validation requires Apple's SDK. Run those
-  checks on native Windows and macOS CI runners. Platform-specific sensor tests
-  also need to be run on their respective native hosts.
-
-To compile the release daemon, Proxy-Wasm module, and eBPF object and then
-refresh the root integrity baseline, run `./scripts/build_and_manifest.sh`.
-The hook stops with a non-zero exit if any required component cannot be found.
-Do not use the generated local hashes as trusted publisher signatures; protect
-the manifest and refresh it only from an approved build process.
-
-
-Current `rust-agent` development work includes macOS and Windows sensor
-adapters using the same normalized telemetry features and `/health` response
-(`sensor_backend` identifies the selected adapter; `ebpf_loaded` remains as a
-compatibility field). macOS exec enforcement requires the Endpoint Security
-entitlement, root privileges, and user approval. Windows ETW observation can
-require Administrator privileges; WFP outbound blocking requires an elevated
-token. When native permissions are unavailable, the daemon reports degraded
-sensor status while keeping its HTTP and ONNX APIs available.
 
 
 
