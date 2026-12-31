@@ -5,19 +5,21 @@ import hashlib
 import json
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
 import httpx
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from audit_engine import AuditEngine
 from chaos_drill import ChaosDrill
 from generate_manifest import build_manifest
+from gauntlet import GauntletAlreadyRunning, run_gauntlet as execute_gauntlet
 from report_signing import render_html_to_pdf, sign_pdf_bytes, verify_report_bytes
 from unified_report import (
     BASELINE_URL,
@@ -60,6 +62,8 @@ DASHBOARD_PATH = BASE_DIR / "static" / "dashboard.html"
 QUARANTINE_BASE_URL = "http://127.0.0.1:3001"
 REVIVOR_AGENT_URL = "http://127.0.0.1:8181"
 logger = logging.getLogger("revivor.integrity")
+HEALTH_CACHE_TTL_SECONDS = 1.0
+_health_response_cache: tuple[float, dict] | None = None
 
 
 async def _startup_integrity_status() -> dict:
@@ -177,6 +181,12 @@ class UnifiedReportRequest(BaseModel):
     firmware_verification: dict | None = None
 
 
+class GauntletRunRequest(BaseModel):
+    requests: int = Field(default=2_000, ge=1, le=100_000)
+    concurrency: int = Field(default=16, ge=1, le=16)
+    session_request_count: int = Field(default=500, ge=1, le=100_000)
+
+
 @app.get("/", include_in_schema=False)
 async def index() -> HTMLResponse:
     return HTMLResponse(content=DASHBOARD_PATH.read_text(encoding="utf-8"))
@@ -194,8 +204,16 @@ async def stack_status() -> dict:
 
 @app.get("/health")
 async def health() -> dict:
+    global _health_response_cache
+    now = time.monotonic()
+    if (
+        _health_response_cache is not None
+        and now - _health_response_cache[0] < HEALTH_CACHE_TTL_SECONDS
+    ):
+        return dict(_health_response_cache[1])
+
     integrity_status = getattr(app.state, "integrity_status", None)
-    return {
+    response = {
         "status": "degraded"
         if integrity_status and integrity_status["status"] == "CRITICAL"
         else "ok",
@@ -204,6 +222,32 @@ async def health() -> dict:
             app.state, "performance_benchmark_status", "not scheduled"
         ),
     }
+    _health_response_cache = (now, response)
+    return dict(response)
+
+
+@app.post("/api/v1/run-gauntlet")
+async def run_gauntlet_endpoint(
+    request: Request,
+    options: GauntletRunRequest = GauntletRunRequest(),
+) -> dict:
+    if request.client is None or request.client.host not in {"127.0.0.1", "::1"}:
+        raise HTTPException(
+            status_code=403,
+            detail="The gauntlet is available only to loopback clients.",
+        )
+    try:
+        return await asyncio.to_thread(
+            execute_gauntlet,
+            options.requests,
+            options.concurrency,
+            options.session_request_count,
+        )
+    except GauntletAlreadyRunning as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        logger.exception("Loopback gauntlet execution failed.")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 async def _proxy_revivor_agent(

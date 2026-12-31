@@ -10,14 +10,28 @@ Revivor Runtime Security Framework v0.1.0 (Working Prototype)
 
 Usage:
   ./revivor [start]
+  ./revivor gauntlet [--requests N] [--concurrency N]
   ./revivor --help
   ./revivor --version
 
 Start launches the local loopback verification stack.
+Gauntlet runs loopback-only benign verification and load tests.
 EOF
 }
 
 case "${1:-}" in
+  gauntlet)
+    ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    PYTHON="${PYTHON:-$ROOT_DIR/.venv/bin/python}"
+    if [[ ! -x "$PYTHON" ]]; then
+      printf 'Python environment not found: %s\n' "$PYTHON" >&2
+      exit 1
+    fi
+    cd "$ROOT_DIR"
+    source "$ROOT_DIR/scripts/ensure_signing_keys.sh"
+    shift
+    exec "$PYTHON" "$ROOT_DIR/test-kit/gauntlet.py" "$@"
+    ;;
   --version|-v)
     if (( $# != 1 )); then
       usage >&2
@@ -169,7 +183,7 @@ sudo -v
 wait_for_url() {
   local url="$1"
   local process_id="$2"
-  for _ in {1..50}; do
+  for _ in {1..150}; do
     if ! kill -0 "$process_id" 2>/dev/null; then
       printf 'Working Prototype service exited before becoming ready: %s\n' "$url" >&2
       return 1
@@ -185,7 +199,11 @@ wait_for_url() {
 
 (
   unset REVIVOR_SIGNING_PRIVATE_KEY REVIVOR_SIGNING_PUBLIC_KEY
-  sudo -E "$AGENT_BINARY"
+  if (( EUID == 0 )); then
+    exec "$AGENT_BINARY"
+  else
+    exec sudo -E "$AGENT_BINARY"
+  fi
 ) &
 agent_pid=$!
 wait_for_url "http://127.0.0.1:8181/health" "$agent_pid"

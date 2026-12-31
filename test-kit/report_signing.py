@@ -29,7 +29,7 @@ PDF_METADATA_KEYS = {
 }
 SHA256_RE = re.compile(r"\b[a-fA-F0-9]{64}\b")
 CONTROL_RE = re.compile(r"\b(REV-[A-Z]+-\d{2})\b")
-STATUS_RE = re.compile(r"\b(PASS|WARN|FAIL)\b")
+STATUS_RE = re.compile(r"\b(PASS|WARN|FAIL|SKIPPED)\b")
 
 
 def canonical_json(payload: dict) -> str:

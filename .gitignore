@@ -18,6 +18,7 @@ venv/
 logs/
 audit_report.md
 reports/
+benchmarks/gauntlet_*
 certs/
 *.pem
 *.key

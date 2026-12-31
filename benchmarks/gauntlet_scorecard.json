@@ -1,0 +1,324 @@
+{
+  "schema_version": "1.0",
+  "report_id": "5eb2042a-691d-44c8-9073-a99f81306728",
+  "generated_utc": "2026-12-31T00:01:10.286848+00:00",
+  "elapsed_seconds": 297.454,
+  "memory_rss": {
+    "envoy": {
+      "start_rss_bytes": 106573824,
+      "peak_rss_bytes": 106729472,
+      "end_rss_bytes": 106729472,
+      "delta_rss_bytes": 155648
+    },
+    "fastapi": {
+      "start_rss_bytes": 82169856,
+      "peak_rss_bytes": 82169856,
+      "end_rss_bytes": 82169856,
+      "delta_rss_bytes": 0
+    },
+    "healing_agent": {
+      "start_rss_bytes": 67186688,
+      "peak_rss_bytes": 68022272,
+      "end_rss_bytes": 68022272,
+      "delta_rss_bytes": 835584
+    }
+  },
+  "peak_rss_bytes_across_processes": 256921600,
+  "signature_status": "PASS",
+  "verdict": "READY FOR PRODUCTION HARDENING",
+  "profile": "strict-loopback-benign",
+  "stages": [
+    {
+      "stage": 1,
+      "test_name": "Supply-chain integrity & tamper gate",
+      "key_metric": "5/5 artifact hashes match; tamper gate detected mismatch",
+      "threshold": "5/5 live artifacts verified; modified byte rejected",
+      "status": "PASS",
+      "details": {
+        "status": "PASS",
+        "key_metric": "5/5 artifact hashes match; tamper gate detected mismatch",
+        "threshold": "5/5 live artifacts verified; modified byte rejected",
+        "artifacts": {
+          "envoy_proxy": {
+            "status": "PASS",
+            "detail": "Computed digest matches the manifest",
+            "sha256": "1d64506e25c1844f146162ddb2ece7010fa4e784faddb40a079021491f1f03cc"
+          },
+          "healing_daemon": {
+            "status": "PASS",
+            "detail": "Computed digest matches the manifest",
+            "sha256": "d314c2c5ceb4e36e3171ab792b4ef3a8eb65acbb8e0e8295b2c022d4b3a4cbde"
+          },
+          "proxy_wasm_filter": {
+            "status": "PASS",
+            "detail": "Computed digest matches the manifest",
+            "sha256": "180336b5a0d6520174a19a6017b26e47efc6a02b6affeb4f7575139bda4fc927"
+          },
+          "ebpf_lsm_program": {
+            "status": "PASS",
+            "detail": "Computed digest matches the manifest",
+            "sha256": "f77e098308cf1c3ca80028f46841b625d98d82d7a37a6cb767da6a8fc211c996"
+          },
+          "onnx_drift_model": {
+            "status": "PASS",
+            "detail": "Computed digest matches the manifest",
+            "sha256": "02a7630309b7adff1e3616b8d37100a0f566c0333960efe4cbccfd593271a81c"
+          }
+        },
+        "negative_tamper_gate": "PASS"
+      }
+    },
+    {
+      "stage": 2,
+      "test_name": "Benign 2,000-request loopback keep-alive benchmark",
+      "key_metric": "2,000 requests per loopback endpoint at 16 workers; baseline 100.00%, protected 100.00% HTTP 200",
+      "threshold": "Both loopback endpoints >=99.9% HTTP 200",
+      "status": "PASS",
+      "details": {
+        "status": "PASS",
+        "key_metric": "2,000 requests per loopback endpoint at 16 workers; baseline 100.00%, protected 100.00% HTTP 200",
+        "threshold": "Both loopback endpoints >=99.9% HTTP 200",
+        "baseline": {
+          "url": "http://127.0.0.1:8000/health",
+          "requests": 2000,
+          "successes": 2000,
+          "failures": 0,
+          "failure_reasons": {
+            "timeout_errors": 0,
+            "connect_errors": 0,
+            "http_5xx_errors": 0,
+            "http_status_errors": 0,
+            "other_request_errors": 0
+          },
+          "success_rate_percent": 100.0,
+          "throughput_requests_per_second": 19.26,
+          "latency_ms": {
+            "p50": 492.27,
+            "p95": 2661.57,
+            "p99": 4473.37,
+            "p99_9": 5997.77
+          }
+        },
+        "protected": {
+          "url": "http://127.0.0.1:10000/health",
+          "requests": 2000,
+          "successes": 2000,
+          "failures": 0,
+          "failure_reasons": {
+            "timeout_errors": 0,
+            "connect_errors": 0,
+            "http_5xx_errors": 0,
+            "http_status_errors": 0,
+            "other_request_errors": 0
+          },
+          "success_rate_percent": 100.0,
+          "throughput_requests_per_second": 17.32,
+          "latency_ms": {
+            "p50": 544.24,
+            "p95": 2849.47,
+            "p99": 4560.03,
+            "p99_9": 7374.6
+          }
+        },
+        "limits": {
+          "requests_per_endpoint": 2000,
+          "max_concurrency": 16,
+          "max_connections": 16,
+          "max_keepalive_connections": 16
+        },
+        "file_descriptor_limit": {
+          "status": "PASS",
+          "soft_limit": 65535,
+          "hard_limit": 65535,
+          "required_limit": 160,
+          "detail": "Open-file limit is sufficient"
+        }
+      }
+    },
+    {
+      "stage": 3,
+      "test_name": "Unique session-header continuity & RSS bound",
+      "key_metric": "500/500 unique session records retrieved; agent RSS delta 0.48 MiB",
+      "threshold": "100% write/read continuity; agent RSS growth <=512 MiB",
+      "status": "PASS",
+      "details": {
+        "status": "PASS",
+        "key_metric": "500/500 unique session records retrieved; agent RSS delta 0.48 MiB",
+        "threshold": "100% write/read continuity; agent RSS growth <=512 MiB",
+        "unique_session_headers": 500,
+        "stored": 500,
+        "retrieved": 500,
+        "mismatches": 0,
+        "elapsed_seconds": 39.442,
+        "agent_rss_delta_bytes": 507904,
+        "memory_status": "PASS"
+      }
+    },
+    {
+      "stage": 4,
+      "test_name": "ONNX hot reload during benign traffic",
+      "key_metric": "5 model pointer swaps (5/5 reload endpoint calls healthy) during 80/80 successful traffic requests (100.00%)",
+      "threshold": "At least one real model swap; 5/5 healthy reload calls; baseline model restored; 100% concurrent benign traffic succeeds",
+      "status": "PASS",
+      "details": {
+        "status": "PASS",
+        "key_metric": "5 model pointer swaps (5/5 reload endpoint calls healthy) during 80/80 successful traffic requests (100.00%)",
+        "threshold": "At least one real model swap; 5/5 healthy reload calls; baseline model restored; 100% concurrent benign traffic succeeds",
+        "reload_results": [
+          {
+            "status_code": 200,
+            "onnx_loaded": true,
+            "model_version": "sha256:3412d34e7377a7eb3d4069c4c450e6de69416a4ee7bbd243161e2ac33f23de60",
+            "reloaded": false,
+            "available": true,
+            "pointer_swap": true
+          },
+          {
+            "status_code": 200,
+            "onnx_loaded": true,
+            "model_version": "sha256:3412d34e7377a7eb3d4069c4c450e6de69416a4ee7bbd243161e2ac33f23de60",
+            "reloaded": false,
+            "available": true,
+            "pointer_swap": true
+          },
+          {
+            "status_code": 200,
+            "onnx_loaded": true,
+            "model_version": "sha256:3412d34e7377a7eb3d4069c4c450e6de69416a4ee7bbd243161e2ac33f23de60",
+            "reloaded": false,
+            "available": true,
+            "pointer_swap": true
+          },
+          {
+            "status_code": 200,
+            "onnx_loaded": true,
+            "model_version": "sha256:3412d34e7377a7eb3d4069c4c450e6de69416a4ee7bbd243161e2ac33f23de60",
+            "reloaded": false,
+            "available": true,
+            "pointer_swap": true
+          },
+          {
+            "status_code": 200,
+            "onnx_loaded": true,
+            "model_version": "sha256:3412d34e7377a7eb3d4069c4c450e6de69416a4ee7bbd243161e2ac33f23de60",
+            "reloaded": false,
+            "available": true,
+            "pointer_swap": true
+          }
+        ],
+        "alternate_model_sha256": "3412d34e7377a7eb3d4069c4c450e6de69416a4ee7bbd243161e2ac33f23de60",
+        "baseline_model_sha256": "5a448e83e9c6fc23871fce43fad1539b54da57cd0ed298e9ae868a6c37dc1d46",
+        "baseline_model_restored": true,
+        "traffic": {
+          "workers": 16,
+          "requests_per_reload": 16,
+          "requests_started": 80,
+          "requests_succeeded": 80,
+          "requests_failed": 0,
+          "success_rate_percent": 100.0
+        },
+        "elapsed_seconds": 23.35
+      }
+    },
+    {
+      "stage": 5,
+      "test_name": "Benign quarantine routing & canary capture",
+      "key_metric": "Benign probe routed to sinkhole; quarantine header and canary verified",
+      "threshold": "x-revivor-quarantine=true and unique canary capture observed",
+      "status": "PASS",
+      "details": {
+        "status": "PASS",
+        "key_metric": "Benign probe routed to sinkhole; quarantine header and canary verified",
+        "threshold": "x-revivor-quarantine=true and unique canary capture observed",
+        "status_code": 200,
+        "quarantine_header": "true",
+        "canary_token": "P8bVOXp928e8O3uf4fKpnKwE",
+        "capture_observed": true,
+        "captures_before": 1,
+        "captures_after": 2
+      }
+    },
+    {
+      "stage": 6,
+      "test_name": "Ed25519 report signing & tamper verification",
+      "key_metric": "PDF signature and visible content verified; tampered evidence rejected",
+      "threshold": "Valid signature and modified evidence rejected",
+      "status": "PASS",
+      "details": {
+        "pdf_verification": {
+          "source": "pdf",
+          "report_id": "5eb2042a-691d-44c8-9073-a99f81306728",
+          "pdf_metadata_signature": "VALID",
+          "visible_content_consistency": "VERIFIED",
+          "valid": true,
+          "issues": []
+        },
+        "pdf_cli_verification": {
+          "exit_code": 0,
+          "output": "REPORT ID: 5eb2042a-691d-44c8-9073-a99f81306728\nPDF METADATA SIGNATURE: VALID\nVISIBLE CONTENT CONSISTENCY: VERIFIED",
+          "signature_valid": true
+        },
+        "tamper_verification": {
+          "source": "evidence_bundle",
+          "report_id": "5eb2042a-691d-44c8-9073-a99f81306728",
+          "pdf_metadata_signature": "INVALID",
+          "visible_content_consistency": "NOT_APPLICABLE",
+          "valid": false,
+          "issues": [
+            "Canonical SHA-256 digest mismatch"
+          ]
+        },
+        "tamper_cli_verification": {
+          "exit_code": 1,
+          "output": "REPORT ID: 5eb2042a-691d-44c8-9073-a99f81306728\nEVIDENCE BUNDLE SIGNATURE: INVALID\nDETAIL: Canonical SHA-256 digest mismatch",
+          "signature_valid": false
+        },
+        "final_pdf_verification": {
+          "source": "pdf",
+          "report_id": "5eb2042a-691d-44c8-9073-a99f81306728",
+          "pdf_metadata_signature": "VALID",
+          "visible_content_consistency": "VERIFIED",
+          "valid": true,
+          "issues": []
+        }
+      }
+    },
+    {
+      "stage": 7,
+      "test_name": "Environment fingerprint",
+      "key_metric": "Host hardware, runtime versions, fixed seed, and benchmark limits recorded",
+      "threshold": "Environment fingerprint included in signed payload",
+      "status": "PASS",
+      "details": {
+        "status": "PASS",
+        "key_metric": "Host hardware, runtime versions, fixed seed, and benchmark limits recorded",
+        "threshold": "Environment fingerprint included in signed payload"
+      }
+    }
+  ],
+  "outputs": {
+    "scorecard_json": "/home/andersonzez12/revivor_project/benchmarks/gauntlet_scorecard.json",
+    "signed_pdf": "/home/andersonzez12/revivor_project/benchmarks/gauntlet_report.pdf",
+    "evidence_json": "/home/andersonzez12/revivor_project/benchmarks/gauntlet_report.evidence.json"
+  },
+  "environment": {
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+    "architecture": "x86_64",
+    "cpu_model": "Intel(R) Pentium(R) CPU  N3540  @ 2.16GHz",
+    "cpu_core_count": 4,
+    "total_ram_bytes": 4048076800,
+    "kernel_release": "6.18.58.1-microsoft-standard-WSL2",
+    "envoy_version": "/usr/local/bin/envoy  version: b2d89e0ae53916f28770771fbdd49c5c99c5c5a2/1.40.2/Clean/RELEASE/BoringSSL",
+    "rust_toolchain": "rustc 1.90.0 (1159e78c4 2025-09-14)",
+    "python_version": "3.10.12",
+    "fixed_prng_seed": 24301,
+    "traffic_scope": [
+      "127.0.0.1:8000",
+      "127.0.0.1:10000"
+    ],
+    "requests_per_benchmark_endpoint": 2000,
+    "session_request_count": 500,
+    "concurrency": 16,
+    "fingerprint_sha256": "08a9f23731559d764f00325201119fafea94101e234612500f96a3097ff3933e"
+  }
+}

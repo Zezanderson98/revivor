@@ -19,7 +19,7 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 - **Live Thread Healing (`ebpf-sensor/` & `rust-agent/`):** Linux eBPF LSM hooks catch internal exploits in the kernel and alert a memory-safe Rust Healing Agent via zero-copy Ring Buffers. The platform-neutral sensor interface also supports macOS Endpoint Security and Windows ETW, with WFP blocking available for anomalous outbound IPv4 destinations.
 - **Closed-Loop Edge Shield (`envoy-wasm/`):** Envoy Proxy + WebAssembly (Wasm) filters apply live blocking/rerouting rules pushed by the Rust agent with zero restarts.
 - **Silent-Change & Drift Watchdog (`ml-pipeline/`):** Local ONNX Runtime models baseline normal syscall and API traffic patterns, catching silent vendor updates, unauthorized outbound connections, or model drift daily at near-zero cost.
-- **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`):** Envoy can reroute quarantined requests to a local asynchronous sinkhole that applies a configurable delay and records canary captures, request metadata, and body fingerprints without blocking the dashboard.
+- **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`):** Envoy routes quarantined requests to a local asynchronous sinkhole that delays responses and records canary captures, request metadata, and body fingerprints without blocking the dashboard.
 - **Revivor Scan (`revivor-scan/`):** A cross-platform host and project inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads to the agent.
 - **Afternoon Test Kit & Live Audit Reports (`test-kit/`):** A one-command chaos & audit suite any small organization can run in an afternoon to stress-test its own apps or AI agents and generate human-readable compliance evidence instead of expensive consultant PDFs.
 
@@ -29,11 +29,11 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 ## Architecture
 
 1. **Edge capture (`envoy-wasm/`)** - Envoy wraps a local application with a hot-swappable `proxy-wasm` filter.
-2. **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`)** - Envoy routes quarantined requests to an asynchronous local listener that delays responses and records canary captures without blocking the dashboard.
+2. **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`)** - Envoy routes quarantined requests to an asynchronous local listener that delays responses and records canary captures.
 3. **Local ML watchdog (`ml-pipeline/`)** - An offline ONNX model detects behavioral anomalies and silent changes.
 4. **Kernel detection (`ebpf-sensor/`)** - LSM and tracepoint sensors report suspicious syscalls to a Rust agent.
 5. **Session preservation (`rust-agent/`)** - A Rust daemon isolates broken threads, preserves sessions, and pushes live rules.
-6. **Revivor Scan (`revivor-scan/`)** - A cross-platform inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads to the agent.
+6. **Revivor Scan (`revivor-scan/`)** - A cross-platform inventory and vulnerability scanner with a local advisory database, signed findings, and optional Windows/Linux leaf uploads.
 7. **Afternoon Audit (`test-kit/`)** - A plain-English local dashboard and compliance report.
 
 ![Revivor closed-loop architecture diagram](assets/architecture.svg)
@@ -164,6 +164,50 @@ After completing the Phase 1-3 build prerequisites, run the integrated local sta
 ```
 
 `./revivor --version` and `./revivor -v` print `Revivor Runtime Security Framework v0.1.0 (Working Prototype)`; `./revivor --help` prints usage. Startup identifies the stack as **v0.1.0 (Working Prototype)** and **Local Loopback Verification (127.0.0.1)**. The end-to-end stack has been validated on local loopback/WSL2 infrastructure. The launcher starts the Rust agent, FastAPI dashboard, loopback quarantine listener, and Envoy over loopback HTTP, checks ports and mount state, waits for each service, and stops the processes it started when interrupted. It also creates a local Ed25519 signing pair in the ignored `certs/` folder if one is absent, reuses it on later starts, and exports the paths to the dashboard process. No signing-key environment setup is needed. Do not send sensitive information over these unencrypted prototype endpoints. TLS/mTLS is planned for v0.2.
+
+## Pre-Hardening Verification Gauntlet (v0.1.0 Sign-Off)
+
+Before v0.2.0 production hardening, Revivor v0.1.0 (Working Prototype) completed the seven-stage `strict-loopback-benign` verification gauntlet. This is a local prototype verification result, not a production-readiness or security guarantee.
+
+- **Verdict:** `READY FOR PRODUCTION HARDENING`
+- **Report ID:** `5eb2042a-691d-44c8-9073-a99f81306728`
+- **Host:** Intel Pentium N3540 @ 2.16 GHz (4 cores, 3.77 GiB RAM); Linux 6.18.58.1 (WSL2); Envoy 1.40.2; rustc 1.90.0; Python 3.10.12; PRNG seed 24301.
+- **Elapsed / peak RSS:** 297.45 seconds; 244.99 MiB (256,921,600 bytes) across Envoy, FastAPI, and the Rust agent. FastAPI RSS delta was 0 B; Rust-agent RSS delta was +0.48 MiB.
+
+| Stage | Verification domain | Measured result | Threshold | Status |
+|---|---|---|---|---|
+| 1 | Supply-chain integrity and tamper gate | 5/5 runtime artifact SHA-256 digests matched; modified-byte test detected tampering. | 5/5 verified and tamper rejected | PASS |
+| 2 | Loopback keep-alive benchmark (`:8000` vs. `:10000`) | 2,000 requests per endpoint at 16 workers; both returned 2,000/2,000 HTTP 200 with zero request errors. Baseline: 19.26 req/s, p50 492.27 ms, p95 2,661.57 ms, p99 4,473.37 ms, p99.9 5,997.77 ms. Protected: 17.32 req/s, p50 544.24 ms, p95 2,849.47 ms, p99 4,560.03 ms, p99.9 7,374.60 ms. | At least 99.9% HTTP 200 on both | PASS |
+| 3 | Unique session continuity and RSS bound | 500/500 session records retrieved; zero mismatches; agent RSS delta +0.48 MiB. | 100% continuity; RSS growth <=512 MiB | PASS |
+| 4 | ONNX hot reload under traffic | Five model pointer swaps and five healthy reload calls; 80/80 concurrent requests succeeded. | Live swap and 100% concurrent traffic | PASS |
+| 5 | Quarantine routing and canary capture | Benign probe reached the `:3001` sinkhole with `x-revivor-quarantine: true` and a captured canary. | Header and canary observed | PASS |
+| 6 | Ed25519 signing and negative tamper check | PDF signature and visible content verified; altered evidence bundle rejected. | Valid signature and tamper rejected | PASS |
+| 7 | Environment fingerprint | Hardware, runtime versions, and seed 24301 recorded in the signed payload. | Fingerprint included in signed payload | PASS |
+
+### Signed artifacts and reproduction
+
+- [Signed Gauntlet PDF](./benchmarks/gauntlet_report.pdf)
+- [Canonical evidence bundle](./benchmarks/gauntlet_report.evidence.json)
+- [Machine-readable scorecard](./benchmarks/gauntlet_scorecard.json)
+- [Ed25519 public verification key](./certs/revivor_signing_public.pem)
+
+Verify either signed artifact with the committed public key:
+
+```bash
+./verify_report.py benchmarks/gauntlet_report.pdf --public-key certs/revivor_signing_public.pem
+./verify_report.py benchmarks/gauntlet_report.evidence.json --public-key certs/revivor_signing_public.pem
+```
+
+To reproduce the local run, start the stack in one terminal and execute the suite from another:
+
+```bash
+# Terminal 1
+./revivor
+
+# Terminal 2
+ulimit -n 65535
+./revivor gauntlet
+```
 
 ## Phase 1: Afternoon Audit Dashboard & Drift Test Kit
 
@@ -402,6 +446,33 @@ refresh the root integrity baseline, run `./scripts/build_and_manifest.sh`.
 The hook stops with a non-zero exit if any required component cannot be found.
 Do not use the generated local hashes as trusted publisher signatures; protect
 the manifest and refresh it only from an approved build process.
+
+
+Current `rust-agent` development work includes macOS and Windows sensor
+adapters using the same normalized telemetry features and `/health` response
+(`sensor_backend` identifies the selected adapter; `ebpf_loaded` remains as a
+compatibility field). macOS exec enforcement requires the Endpoint Security
+entitlement, root privileges, and user approval. Windows ETW observation can
+require Administrator privileges; WFP outbound blocking requires an elevated
+token. When native permissions are unavailable, the daemon reports degraded
+sensor status while keeping its HTTP and ONNX APIs available.
+
+### Cross-platform sensor work and verification status
+
+This section records work in progress and is not a claim that the adapters are
+already part of a released build.
+
+- Linux: `cargo check --manifest-path rust-agent/Cargo.toml` and the Rust agent
+  test suite pass on the Linux host.
+- Windows GNU: the adapter passed `cargo check` for
+  `x86_64-pc-windows-gnu` using MinGW. ONNX Runtime does not provide a binary
+  for that target, so the cross-check temporarily used the dynamic-loading
+  feature; the production manifest was restored afterward. This validates Rust
+  compilation, not a runnable Windows build or WFP behavior.
+- Windows MSVC and macOS: not cross-checked here. MSVC validation requires the
+  Windows MSVC build tools; macOS validation requires Apple's SDK. Run those
+  checks on native Windows and macOS CI runners. Platform-specific sensor tests
+  also need to be run on their respective native hosts.
 
 ## Phase 3: Envoy Proxy-Wasm Edge Filter
 
