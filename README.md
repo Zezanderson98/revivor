@@ -16,7 +16,7 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 2. **The Security & Audit Gap:** Enterprise pen-tests and compliance reports cost more than a small team's budget, and organizations have no cheap way to verify whether third-party software, vendor updates, or AI inbox agents have silently changed behavior.
 
 **Revivor** solves both with **zero changes to your application's source code**:
-- **Live Thread Healing (`ebpf-sensor/` & `rust-agent/`):** Linux eBPF LSM hooks catch internal exploits in the kernel and alert a memory-safe Rust Healing Agent via zero-copy Ring Buffers. The platform-neutral sensor interface also supports macOS Endpoint Security and Windows ETW, with WFP blocking available for anomalous outbound IPv4 destinations.
+- **Live Thread Healing (`ebpf-sensor/` & `rust-agent/`):** Linux eBPF LSM hooks catch internal exploits in the kernel and alert a memory-safe Rust Healing Agent via zero-copy Ring Buffers. 
 - **Closed-Loop Edge Shield (`envoy-wasm/`):** Envoy Proxy + WebAssembly (Wasm) filters apply live blocking/rerouting rules pushed by the Rust agent with zero restarts.
 - **Silent-Change & Drift Watchdog (`ml-pipeline/`):** Local ONNX Runtime models baseline normal syscall and API traffic patterns, catching silent vendor updates, unauthorized outbound connections, or model drift daily at near-zero cost.
 - **Chaos Sinkhole & Tarpit (`test-kit/`, `:3001`):** Envoy routes quarantined requests to a local asynchronous sinkhole that delays responses and records canary captures, request metadata, and body fingerprints without blocking the dashboard.
@@ -40,7 +40,8 @@ Small organizations, clinics, tenants' unions, and growing startups face two maj
 
 ## Live Audit Dashboard Preview
 
-![Revivor Live Audit Dashboard](assets/dashboard-audit.png)
+<img width="1349" height="4954" alt="dashboard-audit" src="https://github.com/user-attachments/assets/6dea4211-19d9-4bdb-9ce5-2332b131ca2b" />
+
 
 The integrated dashboard is served at **`http://127.0.0.1:10000/dashboard`**. The v0.1.0 Working Prototype services use loopback HTTP on ports `8000`, `10000`, `8181`, and `3001`; HTTP is not encrypted, and TLS/mTLS is planned for v0.2. It compares the direct FastAPI baseline (`:8000`) with the Envoy-protected listener (`:10000`), measuring response latency and active-session survival under simulated probe pressure. It also provides:
 
