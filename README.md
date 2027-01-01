@@ -588,3 +588,131 @@ To reproduce the local run, start the stack in one terminal and execute the suit
 ulimit -n 65535
 ./revivor gauntlet
 ```
+
+
+
+## Project Roadmap
+
+- **v0.1.0 — Working Prototype (Completed):** Full Linux closed-loop runtime security (`eBPF` + `Rust` + `Envoy/Proxy-Wasm` + local ONNX), Chaos Sinkhole (`:3001`), Ed25519-signed Afternoon Audit reports, and 7-stage Gauntlet sign-off (`245.02 MiB` peak RSS).
+- **v0.2.0 — Linux Production Hardening (Next Milestone):** Mutual TLS (`mTLS`) encryption across all internal listeners (`REV-TR-01 → PASS`), native bare-metal Linux BPF LSM (`-EPERM`) enforcement verification and CO-RE packaging, and hybrid cryptographic report sealing with Ed25519 plus NIST post-quantum ML-DSA-65.
+- **v0.3.0 — Cross-Platform Compatibility (Planned Roadmap — Gated on v0.2.0 Validation):** Following real-world pilot validation and operational review of v0.2.0 on Linux, extend Revivor's `SensorProvider` architecture with native Windows (`ETW` + `WFP`) and macOS (`Endpoint Security`) adapters to protect clinic and startup workstations alongside Linux servers.
+
+### v0.2.0 — 12-Month Engineering & Pilot Plan
+
+The 12-month v0.2.0 plan below is the exact Q1–Q4 staged plan published on the Revivor portfolio.
+
+#### Q1: Nigeria Pilot & Safety Contract — Months 1–3
+
+**Outcome:** A scoped, observable pilot with Nigerian partner organizations—not premature general availability.
+
+**Month 1 — Define the Supported Use Case and Safety Contract**
+
+- I will select one or two staging deployments with pilot partners in Nigeria (such as an early-stage startup or local clinic) and document the application, host, kernel, Envoy topology, data classification, and operator expectations for each.
+- I will write a formal threat model and trust boundaries defining what Revivor can observe, what it can deny, what it cannot recover, and what happens if each component fails.
+- I will define a strict telemetry schema that excludes request bodies, credentials, patient or customer identifiers, raw command lines, and unnecessary sensitive fields by default.
+- I will establish baseline measurements before making public performance claims: latency percentiles with and without Envoy, agent CPU and memory overhead, event loss and restart behavior, false alerts per host-hour, and degraded behavior when eBPF, ONNX, or Envoy is unavailable.
+- I will publish a kernel and distribution compatibility matrix marking each combination as tested, untested, or unsupported.
+
+**Exit gate:** Pilot partners approve the data and operational boundaries; I publish an initial support matrix and measurable test plan.
+
+**Month 2 — Secure Local Control and Predictable Deployment**
+
+- I will keep management APIs bound to loopback by default and implement Unix Domain Sockets with Linux `SO_PEERCRED` and explicit UID authorization for local privileged control.
+- I will add request validation, authorization tests, audit logging for policy changes, and rate/size limits to all management endpoints.
+- I will package the supported deployment with a `systemd` unit, least-privilege configuration, explicit Linux capability requirements, and clean uninstall instructions.
+- I will ensure missing kernel features or failed model loads explicitly show `unavailable` or `degraded` on the dashboard—never implying protection is active when it is not—and add configuration validation plus a dry-run mode for policy changes.
+
+**Exit gate:** Clean install, upgrade, restart, and uninstall work reliably on the selected pilot image; management endpoints are strictly contained within their documented trust boundary.
+
+**Month 3 — Run a Detection-Only Staging Pilot**
+
+- I will deploy Revivor to partner staging systems in Nigeria with active enforcement disabled except for explicitly approved test rules.
+- I will collect only the agreed, minimized telemetry and gather hands-on feedback from both technical engineers and non-technical staff operators.
+- I will exercise failure and recovery scenarios: agent restart, Envoy restart, model unavailable, eBPF unsupported, and rules service unavailable.
+- I will refine the audit report so it clearly distinguishes controlled test results from measured production protection, and publish a transparent pilot findings report covering limitations, false positives, event loss, latency, and operator feedback.
+
+**Exit gate:** Zero unresolved critical safety issues; failure behavior is documented and repeatable enough to justify Phase 2.
+
+#### Q2: CO-RE & Signed Releases — Months 4–6
+
+**Outcome:** A reproducible, signed release for a tested platform set.
+
+**Month 4 — eBPF CO-RE and a Verified Compatibility Matrix**
+
+- I will convert the eBPF sensor to a reproducible CO-RE (Compile Once – Run Everywhere) build and test workflow using Clang/LLVM and `libbpf-rs`.
+- I will evaluate BTFHub archives for kernels lacking built-in BTF, documenting provenance, coverage, and explicit fallback diagnostics when LSM attachment fails.
+- I will test actual LSM hooks and kernel configurations across named Linux distributions—scoping `x86_64` first with `aarch64` as a separately tested target—and bundle the eBPF bytecode cleanly inside the agent binary.
+
+**Exit gate:** Every platform marked "supported" passes automated install, attach, health, and removal tests in CI/QEMU; untested platforms are clearly labeled unsupported or best-effort.
+
+**Month 5 — Resilience Without Overpromising Arbitrary Rollback**
+
+- I will enforce LSM denials strictly as operation-level prevention (`-EPERM`), documenting which operations can be blocked and what side effects may already have occurred rather than claiming arbitrary memory rollback.
+- I will add agent supervision, bounded ring-buffer queues, backpressure handling, event-loss counters, and graceful degradation under traffic spikes.
+- I will test Envoy policy updates against invalid rules, stale snapshots, and agent unavailability, keeping durable session state in the application's supported store rather than treating the in-process `moka` cache as host-failure-proof storage.
+
+**Exit gate:** Failure cases are observable and recoverable, and documented guarantees match actual runtime behavior.
+
+**Month 6 — Reproducible, Signed Release Candidate**
+
+- I will produce versioned release artifacts with SHA-256 hashes, upgrade notes, and rollback instructions, alongside a Software Bill of Materials (SBOM via Syft) and SLSA build provenance.
+- I will sign release artifacts with Sigstore/Cosign and verify signatures automatically during installation and updates.
+- I will adopt hybrid dual-signing for compliance evidence and release artifacts: retain Ed25519 for universal compatibility and add NIST ML-DSA-65 (FIPS 204) signatures for post-quantum audit provenance. Exported PDF and `.evidence.json` bundles will carry both seals, with independent verification support in `verify_report.py`.
+- I will pair internal listener mTLS (`REV-TR-01`) with SHA-256 runtime binary manifests, SBOMs, and cryptographic release verification, avoiding dependence on a single-algorithm trust chain.
+- I will publish a formal vulnerability disclosure process (`SECURITY.md`) and conduct an external security design review of the privileged agent, eBPF loading path, and control APIs.
+
+**Exit gate:** A clean environment verifies Ed25519 + ML-DSA-65 report sealing, mTLS transport, SBOM and release provenance, and both rollback and failed-update recovery end-to-end.
+
+#### Q3: Evaluated ML & NDPA Privacy — Months 7–9
+
+**Outcome:** Evidence-backed anomaly detection with human-reviewed governance.
+
+**Month 7 — Establish a Human-Reviewed Baseline Process**
+
+- I will version the feature schema and baseline data format, rejecting unexpected fields, invalid values, and oversized inputs.
+- I will build a structured human-review workflow recording who approved each dataset, when, under which schema, and for what deployment profile.
+- I will benchmark the ONNX baseline-distance model against simple deterministic rules and a "no-model" baseline on separated training and evaluation datasets—keeping model-generated actions in alert-only mode until proven on representative pilot data.
+
+**Exit gate:** A repeatable evaluation report documents data provenance, limitations, false-positive rates, and model-versus-rule performance.
+
+**Month 8 — Secure Model and Rule Promotion**
+
+- I will enforce authenticated, authorized promotion for all ONNX models and Envoy rules, verifying cryptographic signatures (Cosign) and schema compatibility before loading while preserving the active model if validation fails.
+- I will implement version pinning, rollback, and revocation metadata (inspired by The Update Framework / TUF) and start with a private pilot release channel rather than pushing unreviewed community rules directly to production.
+
+**Exit gate:** Invalid, incompatible, revoked, or stale artifacts cannot replace the active model or policy; rollback is verified.
+
+**Month 9 — Privacy Audit and Enforcement Go/No-Go Decision**
+
+- I will audit all telemetry fields for re-identification and sensitive-data risks, publishing explicit retention, deletion, consent, and opt-in sharing rules aligned with privacy best practices and NDPR.
+- I will test canary policies and models in staging with mandatory operator review, deciding based on empirical evidence whether model-driven quarantine is ready for a narrowly scoped pilot or should remain alert-only.
+- I will produce a transparent pilot report separating observations, detections, blocked actions, and untested scenarios without making inflated "automatic immunity" claims.
+
+**Exit gate:** Explicit partner approval for any shared telemetry, documented model limitations, and an evidence-backed enforcement decision.
+
+#### Q4: Independent Audit & Launch — Months 10–12
+
+**Outcome:** A defensible, community-governed release backed by reproducible benchmarks.
+
+**Month 10 — One High-Demand Integration & Reproducible Benchmarks**
+
+- I will build and harden one flagship integration chosen directly by pilot partner demand (such as a documented Envoy deployment template or a tested Kubernetes DaemonSet) rather than overcommitting to multiple platforms at once.
+- I will publish a version-controlled benchmark suite documenting exact hardware, kernel, workload, latency percentiles, and resource overhead with statistical confidence intervals.
+
+**Exit gate:** The chosen integration passes end-to-end tests within its documented operational boundary, and benchmarks are independently reproducible.
+
+**Month 11 — Independent Security Review and Operational Readiness**
+
+- I will complete an independent security audit and track every finding to remediation.
+- I will test upgrade, rollback, uninstall, service restart, and unsupported-kernel behavior from a non-author operator's perspective, confirming dashboards clearly distinguish `observed`, `alerted`, `blocked`, and `unavailable` states.
+- I will finalize operator documentation, incident response runbooks, and transparent pilot findings including negative results and limitations.
+
+**Exit gate:** Zero unresolved critical or high findings blocking the supported use case; operations documentation verified by an independent reviewer.
+
+**Month 12 — Open Governance and Formal Go/No-Go Review**
+
+- I will publish maintainer responsibilities, contribution guidelines, release cadence, supported-version policies, and security response SLAs.
+- If a shared baseline/rule registry is justified by pilot evidence, I will launch a limited, opt-in preview protected by human review, cryptographic signing, revocation, and rollback.
+- I will hold a formal Go/No-Go review against the compatibility matrix, security audit findings, reliability evidence, and maintenance capacity to select either a limited production release for the tested profile or an extended pilot with named gaps.
+
+**Exit gate:** Every public claim is backed by measured evidence, and the release scope is sustainably maintainable by the open-source community.
