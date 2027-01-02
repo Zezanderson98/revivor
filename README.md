@@ -112,6 +112,13 @@ Small organizations, clinics, and startups rarely have the budget for annual \$1
 
 > **Compliance Scope Note:** Revivor provides verifiable technical safeguards and documentary audit evidence. Organizations pair these exported reports with internal privacy governance and, for statutory filings in Nigeria, a licensed Data Protection Compliance Organisation (DPCO) to fulfill full regulatory compliance.
 
+### Example v0.1.0 Security Reports
+
+These reports are point-in-time evidence from a local-loopback prototype run, not an independent audit, certification, or guarantee of security. Review each report's scope and limitations before relying on its results.
+
+- [Technical Compliance Evidence Report](./docs/security-reports/revivor-technical-compliance-report.pdf) — detailed test procedures, observed results, and supporting evidence.
+- [Easy-to-Read Security Briefing](./docs/security-reports/revivor-easy-to-read-security-briefing.pdf) — plain-English overview for non-specialist readers and technical staff.
+
 
 
 
